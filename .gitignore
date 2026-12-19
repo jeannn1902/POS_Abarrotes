@@ -1,0 +1,5 @@
+__pycache__/
+*.tmp
+inventario.json
+ventas.json
+pos_abarrotes.db
