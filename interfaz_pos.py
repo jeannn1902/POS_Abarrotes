@@ -127,11 +127,12 @@ class VentanaPOS(ctk.CTk):
         )
         estilo.map("Ticket.Treeview.Heading", background=[("active", "#CBDCF0")])
 
-        # --- Eliminar el borde exterior de las tablas del ticket ---
+        # --- Eliminar el borde exterior de las tablas del ticket y buscador ---
         for nombre_estilo in (
             "Ticket.Treeview",
             "TicketAzul.Treeview",
-            "TicketVerde.Treeview"
+            "TicketVerde.Treeview",
+            "Buscar.Treeview",
         ):
             estilo.layout(
                 nombre_estilo,
@@ -167,6 +168,21 @@ class VentanaPOS(ctk.CTk):
             padding=(14, 13), font=("Segoe UI", 13, "bold"),
         )
         estilo.map("TicketVerde.Treeview.Heading", background=[("active", COLOR_TICKET_HEADER_VERDE_HOVER)])
+
+        # --- Estilo exclusivo para la tabla del buscador [F10] ---
+        estilo.configure(
+            "Buscar.Treeview",
+            background=COLOR_PANEL, foreground=COLOR_TEXTO, fieldbackground=COLOR_PANEL,
+            borderwidth=0, relief="flat", rowheight=38, font=("Segoe UI", 15), indent=0,
+        )
+        estilo.map("Buscar.Treeview", background=[("selected", COLOR_TICKET_SELECCION)], foreground=[("selected", "#FFFFFF")])
+        estilo.configure(
+            "Buscar.Treeview.Heading",
+            background=COLOR_TICKET_HEADER_BG, foreground=COLOR_TEXTO,
+            borderwidth=0, relief="flat",
+            padding=(10, 10), font=("Segoe UI", 13, "bold"),
+        )
+        estilo.map("Buscar.Treeview.Heading", background=[("active", "#CBDCF0")])
 
     def configurar_distribucion(self):
         self.grid_columnconfigure(0, weight=1)
@@ -1072,20 +1088,45 @@ class VentanaPOS(ctk.CTk):
     def buscar_articulo_modal(self, event=None):
         v = ctk.CTkToplevel(self)
         v.title("Buscar")
-        v.geometry("650x480")
+        v.geometry("760x520")
         v.configure(fg_color=COLOR_FONDO)
         v.transient(self)
         v.grab_set()
-        ctk.CTkLabel(v, text="Buscar producto", font=("Segoe UI", 22, "bold"), text_color=COLOR_TEXTO).pack(anchor="w", padx=20, pady=(20, 5))
-        ent = ctk.CTkEntry(v, placeholder_text="Escribe nombre o código...", font=("Segoe UI", 10), height=42)
-        ent.pack(fill="x", padx=20, pady=12)
+
+        ctk.CTkLabel(
+            v,
+            text="Buscar producto",
+            font=("Segoe UI", 22, "bold"),
+            text_color=COLOR_TEXTO,
+        ).pack(anchor="w", padx=20, pady=(18, 4))
+
+        ent = ctk.CTkEntry(
+            v,
+            placeholder_text="Escribe nombre o código...",
+            font=("Segoe UI", 15),
+            height=44,
+        )
+        ent.pack(fill="x", padx=20, pady=(6, 12))
+
         fr = ctk.CTkFrame(v, fg_color=COLOR_PANEL)
         fr.pack(fill="both", expand=True, padx=20, pady=(0, 20))
-        tb = ttk.Treeview(fr, columns=("codigo", "nombre", "precio", "stock"), show="headings")
 
-        for col, txt, w in [("codigo", "CÓDIGO", 100), ("nombre", "PRODUCTO", 230), ("precio", "PRECIO", 100), ("stock", "STOCK", 80)]:
-            tb.heading(col, text=txt)
-            tb.column(col, width=w, anchor="e" if col == "precio" else "w" if col == "nombre" else "center")
+        tb = ttk.Treeview(
+            fr,
+            columns=("codigo", "nombre", "precio", "stock"),
+            show="headings",
+            style="Buscar.Treeview",
+        )
+
+        columnas = [
+            ("codigo", "CÓDIGO", 130, "center"),
+            ("nombre", "PRODUCTO", 340, "w"),
+            ("precio", "PRECIO", 120, "e"),
+            ("stock", "STOCK", 90, "center"),
+        ]
+        for col, txt, w, ancla in columnas:
+            tb.heading(col, text=txt, anchor=ancla)
+            tb.column(col, width=w, minwidth=80, anchor=ancla, stretch=(col == "nombre"))
 
         tb.pack(fill="both", expand=True, padx=10, pady=10)
         prods = obtener_todos_los_productos()
