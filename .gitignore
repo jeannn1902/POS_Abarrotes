@@ -1,6 +1,16 @@
+# Python y herramientas
 __pycache__/
+*.py[cod]
+.ruff_cache/
+
+# Temporales y respaldos
 *.tmp
+respaldos/
+
+# Datos locales (JSON antiguos y SQLite)
 inventario.json
 ventas.json
-pos_abarrotes.db
-respaldos/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
