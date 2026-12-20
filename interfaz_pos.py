@@ -338,7 +338,11 @@ class VentanaPOS(ctk.CTk):
     def modal_movimiento_stock(self, tipo):
         ventana = ctk.CTkToplevel(self)
         titulo = "Entrada de mercancía" if tipo == "entrada" else "Salida de mercancía"
-        ventana.title(titulo); ventana.geometry("420x270"); ventana.configure(fg_color=COLOR_FONDO); ventana.transient(self); ventana.grab_set()
+        ventana.title(titulo); 
+        ventana.geometry("420x270"); 
+        ventana.configure(fg_color=COLOR_FONDO); 
+        ventana.transient(self); 
+        ventana.grab_set()
         ctk.CTkLabel(ventana, text=titulo, font=("Segoe UI", 17, "bold"), text_color=COLOR_TEXTO).pack(anchor="w", padx=20, pady=(18, 12))
         ent_codigo = ctk.CTkEntry(ventana, placeholder_text="Código de barras", height=38, font=("Segoe UI", 13)); ent_codigo.pack(fill="x", padx=20, pady=6)
         ent_cantidad = ctk.CTkEntry(ventana, placeholder_text="Cantidad", height=38, font=("Segoe UI", 13)); ent_cantidad.pack(fill="x", padx=20, pady=6)
@@ -347,16 +351,25 @@ class VentanaPOS(ctk.CTk):
             codigo = ent_codigo.get().strip()
             try:
                 cantidad = int(ent_cantidad.get().strip())
-                if not codigo or cantidad <= 0: raise ValueError
+                if not codigo or cantidad <= 0: 
+                    raise ValueError("Ingresa un código válido y una cantidad mayor a 0.")
+                
                 producto = buscar_por_codigo(codigo)
-                if producto is None: return messagebox.showwarning("No encontrado", "Verifica el código.", parent=ventana)
+                if producto is None: 
+                    return messagebox.showwarning("No encontrado", "Verifica el código.", parent=ventana)
+                
                 ajuste = cantidad if tipo == "entrada" else -cantidad
                 actualizar_stock(codigo, ajuste)
                 messagebox.showinfo("Registrado", f"{titulo}: {producto['nombre']}\nCantidad: {cantidad}", parent=ventana)
                 ventana.destroy()
-                if hasattr(self, "tabla_ctrl_inv"): self.cargar_pantalla_inventario(self.ent_buscar_ctrl_inv.get().strip())
-                if hasattr(self, "tabla_inv"): self.cargar_tabla_inventario()
+                if hasattr(self, "tabla_ctrl_inv"): 
+                    self.cargar_pantalla_inventario(self.ent_buscar_ctrl_inv.get().strip())
+
+                if hasattr(self, "tabla_inv"): 
+                    self.cargar_tabla_inventario()
+
                 self.entrada_codigo.focus_set()
+
             except ValueError as e:
                 messagebox.showerror("Dato inválido", str(e), parent=ventana)
 
@@ -418,7 +431,7 @@ class VentanaPOS(ctk.CTk):
 
         self.frame_botones_inv = ctk.CTkFrame(self.frame_tabla_prod, fg_color="transparent")
         self.frame_botones_inv.grid(row=2, column=0, sticky="e", padx=20, pady=(4, 20))
-        self.btn_editar_prod = ctk.CTkButton(self.frame_botones_inv, text="Editar Seleccionado", command=self.cargar_producto_para_editar, height=38, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color=COLOR_ACCION_SECUNDARIA, hover_color=COLOR_ACCION_HOVER)
+        self.btn_editar_prod = ctk.CTkButton(self.frame_botones_inv, text="Editar Seleccionado", command=self.cargar_producto_para_editar, height=38, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color=COLOR_ACCION_SECUNDARIA, hover_color=COLOR_ACCION_HOVER, text_color=COLOR_TEXTO, border_width=1, border_color=COLOR_BORDE)
         self.btn_editar_prod.pack(side="left", padx=(0, 12))
         self.btn_eliminar_prod = ctk.CTkButton(self.frame_botones_inv, text="Eliminar Seleccionado", command=self.eliminar_producto_inventario, height=38, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color="#C2414D", hover_color="#A5313C")
         self.btn_eliminar_prod.pack(side="left")
@@ -548,8 +561,8 @@ class VentanaPOS(ctk.CTk):
                 ventana.destroy()
                 self.cargar_pantalla_inventario(self.ent_buscar_ctrl_inv.get().strip())
                 self.cargar_tabla_inventario()
-            except ValueError:
-                messagebox.showerror("Error", "Ingresa cantidad válida.")
+            except ValueError as e:
+                messagebox.showerror("Error", str(e), parent=ventana)
 
         ctk.CTkButton(ventana, text="Guardar Movimiento", command=procesar_ajuste, height=45, corner_radius=8, font=("Segoe UI", 10, "bold"), fg_color=COLOR_AZUL, hover_color=COLOR_AZUL_HOVER).pack(fill="x", padx=20, pady=(0, 15))
         ventana.bind("<Return>", lambda e: procesar_ajuste())
@@ -938,7 +951,7 @@ class VentanaPOS(ctk.CTk):
                 messagebox.showinfo("Éxito", f"Venta: #{ticket_id}\nCambio: ${cambio:.2f}")
 
         except (ValueError, OSError) as error:
-            messagebox.showerror("Error al cobrar", str(error))
+            messagebox.showerror("Error al cobrar", str(error), parent=ventana)
     
 
     def generar_ticket_impresion(self, ticket_id, fecha, carrito, total, efectivo, cambio):
@@ -958,8 +971,8 @@ class VentanaPOS(ctk.CTk):
         if not sel:
             return
 
-        cdg = str(self.tabla_codigo.item(sel[0])["values"][0])
-        self.lineas_ticket = [p for p in self.lineas_ticket if str(p["codigo"]) != cdg]
+        indice = self.tabla_codigo.index(sel[0])
+        self.lineas_ticket.pop(indice)
         self.actualizar_tabla_y_totales()
 
     def cambiar_cantidad_seleccionada(self, event=None):
@@ -967,28 +980,25 @@ class VentanaPOS(ctk.CTk):
 
         if not sel:
             return messagebox.showinfo("Selección", "Selecciona un producto.")
-
+        
+        indice = self.tabla_codigo.index(sel[0])
         cdg = str(self.tabla_codigo.item(sel[0])["values"][0])
         val = ctk.CTkInputDialog(text="Nueva cantidad:", title="Modificar").get_input()
-
         if not val: 
             return
         
         try:
             nc = int(val)
-
             if nc <= 0: 
                 return messagebox.showerror("Error", "Debe ser mayor a 0.")
             
             prod = buscar_por_codigo(cdg)
-
             if prod and nc > prod["stock"] and cdg != "VARIOS": 
                 return messagebox.showwarning("Stock", f"Insuficiente. Disp: {prod['stock']}")
             
-            for item in self.lineas_ticket:
-                if str(item["codigo"]) == cdg:
-                    item["cantidad"], item["importe"] = nc, item["precio"] * nc
-                    break
+            item = self.lineas_ticket[indice]
+            item["cantidad"] = nc
+            item["importe"] = item["precio"] * nc
             self.actualizar_tabla_y_totales()
 
         except ValueError: 
