@@ -1071,35 +1071,53 @@ class VentanaPOS(ctk.CTk):
 
     def buscar_articulo_modal(self, event=None):
         v = ctk.CTkToplevel(self)
-        v.title("Buscar"); v.geometry("650x480"); v.configure(fg_color=COLOR_FONDO); v.transient(self); v.grab_set()
+        v.title("Buscar")
+        v.geometry("650x480")
+        v.configure(fg_color=COLOR_FONDO)
+        v.transient(self)
+        v.grab_set()
         ctk.CTkLabel(v, text="Buscar producto", font=("Segoe UI", 22, "bold"), text_color=COLOR_TEXTO).pack(anchor="w", padx=20, pady=(20, 5))
-        ent = ctk.CTkEntry(v, placeholder_text="Escribe nombre o código...", font=("Segoe UI", 10), height=42); ent.pack(fill="x", padx=20, pady=12)
-        fr = ctk.CTkFrame(v, fg_color=COLOR_PANEL); fr.pack(fill="both", expand=True, padx=20, pady=(0,20))
+        ent = ctk.CTkEntry(v, placeholder_text="Escribe nombre o código...", font=("Segoe UI", 10), height=42)
+        ent.pack(fill="x", padx=20, pady=12)
+        fr = ctk.CTkFrame(v, fg_color=COLOR_PANEL)
+        fr.pack(fill="both", expand=True, padx=20, pady=(0, 20))
         tb = ttk.Treeview(fr, columns=("codigo", "nombre", "precio", "stock"), show="headings")
 
         for col, txt, w in [("codigo", "CÓDIGO", 100), ("nombre", "PRODUCTO", 230), ("precio", "PRECIO", 100), ("stock", "STOCK", 80)]:
-            tb.heading(col, text=txt); tb.column(col, width=w, anchor="e" if col=="precio" else "w" if col=="nombre" else "center")
+            tb.heading(col, text=txt)
+            tb.column(col, width=w, anchor="e" if col == "precio" else "w" if col == "nombre" else "center")
 
         tb.pack(fill="both", expand=True, padx=10, pady=10)
         prods = obtener_todos_los_productos()
 
         def cargar(f=""):
-            for row in tb.get_children(): 
+            for row in tb.get_children():
                 tb.delete(row)
 
             for p in prods:
                 if f.lower() in str(p["nombre"]).lower() or f.lower() in str(p["codigo"]).lower():
-                    tb.insert("", "end", values=(p["codigo"], p["nombre"], f"${float(p['precio_venta']):.2f}", p["stock"]))
+                    tb.insert(
+                        "", "end",
+                        iid=str(p["codigo"]),
+                        values=(p["codigo"], p["nombre"], f"${float(p['precio_venta']):.2f}", p["stock"]),
+                    )
 
-        cargar(); ent.bind("<KeyRelease>", lambda e: cargar(ent.get().strip()))
+        cargar()
+        ent.bind("<KeyRelease>", lambda e: cargar(ent.get().strip()))
 
         def sel(e=None):
-            if not tb.selection(): 
+            if not tb.selection():
                 return
-            
-            cdg = str(tb.item(tb.selection()[0])["values"][0])
-            v.destroy(); self.entrada_codigo.delete(0, "end"); self.entrada_codigo.insert(0, cdg); self.escaneo_codigo()
-        tb.bind("<Double-1>", sel); v.bind("<Return>", sel); ent.focus_set()
+
+            cdg = tb.selection()[0]
+            v.destroy()
+            self.entrada_codigo.delete(0, "end")
+            self.entrada_codigo.insert(0, cdg)
+            self.escaneo_codigo()
+
+        tb.bind("<Double-1>", sel)
+        v.bind("<Return>", sel)
+        ent.focus_set()
 
 
 if __name__ == "__main__":
