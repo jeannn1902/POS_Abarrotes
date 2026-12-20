@@ -17,7 +17,7 @@ def centavos(monto):
         return Decimal(str(monto)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except (InvalidOperation, TypeError, ValueError):
         raise ValueError("El importe debe ser numérico.") from None
-    
+
 
 def _fila_a_producto(fila):
     """Convierte una fila de SQLite al diccionario que usa la interfaz."""
@@ -264,7 +264,8 @@ def procesar_venta(items_venta, efectivo=0.0):
         for d in detalles:
             conexion.execute(
                 """
-                INSERT INTO detalle_venta (venta_id, codigo, nombre, cantidad, precio_unitario, subtotal)
+                INSERT INTO detalle_venta (
+                venta_id, codigo, nombre, cantidad, precio_unitario, subtotal)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (

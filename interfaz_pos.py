@@ -4,6 +4,7 @@
 # FECHA: 10 de noviembre del 2026
 # ARCHIVO: interfaz_pos.py
 # ======================================================================
+import sqlite3
 from decimal import Decimal
 from tkinter import messagebox, ttk
 
@@ -15,6 +16,7 @@ from logica_pos import (
     actualizar_stock,
     agregar_producto,
     buscar_por_codigo,
+    cargar_ventas,
     centavos,
     eliminar_producto,
     obtener_todos_los_productos,
@@ -366,10 +368,10 @@ class VentanaPOS(ctk.CTk):
     def modal_movimiento_stock(self, tipo):
         ventana = ctk.CTkToplevel(self)
         titulo = "Entrada de mercancía" if tipo == "entrada" else "Salida de mercancía"
-        ventana.title(titulo); 
-        ventana.geometry("420x270"); 
-        ventana.configure(fg_color=COLOR_FONDO); 
-        ventana.transient(self); 
+        ventana.title(titulo) 
+        ventana.geometry("420x270") 
+        ventana.configure(fg_color=COLOR_FONDO) 
+        ventana.transient(self) 
         ventana.grab_set()
         ctk.CTkLabel(ventana, text=titulo, font=("Segoe UI", 17, "bold"), text_color=COLOR_TEXTO).pack(anchor="w", padx=20, pady=(18, 12))
         ent_codigo = ctk.CTkEntry(ventana, placeholder_text="Código de barras", height=38, font=("Segoe UI", 13)); ent_codigo.pack(fill="x", padx=20, pady=6)
@@ -666,10 +668,11 @@ class VentanaPOS(ctk.CTk):
         self.tabla_corte.grid(row=0, column=0, sticky="nsew")
         scroll_corte.grid(row=0, column=1, sticky="ns")
 
+
     def cargar_pantalla_corte(self):
         for fila in self.tabla_corte.get_children():
             self.tabla_corte.delete(fila)
-        from logica_pos import cargar_ventas
+
         ventas = cargar_ventas()
         total_acumulado = Decimal("0.00")
         num_tickets = len(ventas)
@@ -688,8 +691,8 @@ class VentanaPOS(ctk.CTk):
         self.lbl_kpi_num_ventas.configure(text=str(num_tickets))
         self.lbl_kpi_ticket_prom.configure(text=f"${promedio:.2f}")
 
+
     def realizar_corte_caja(self):
-        from logica_pos import cargar_ventas
         ventas = cargar_ventas()
         if not ventas:
             messagebox.showinfo("Corte de Caja", "No hay ventas registradas.")
@@ -698,9 +701,11 @@ class VentanaPOS(ctk.CTk):
         if messagebox.askyesno("Confirmar Corte", f"Ventas: {len(ventas)}\nIngreso: ${total:.2f}\n¿Cerrar turno?"):
             messagebox.showinfo("Corte Exitoso", "Arqueo realizado correctamente.")
 
+
     # ==================================================================
     # LÓGICA DEL MÓDULO DE PRODUCTOS
     # ==================================================================
+    
     def cargar_tabla_inventario(self, filtro=""):
         for fila in self.tabla_inv.get_children():
             self.tabla_inv.delete(fila)
@@ -722,6 +727,7 @@ class VentanaPOS(ctk.CTk):
                     ),
                 )
 
+
     def limpiar_formulario_producto(self):
         self.ent_prod_codigo.configure(state="normal") 
         self.ent_prod_codigo.delete(0, "end")
@@ -730,6 +736,7 @@ class VentanaPOS(ctk.CTk):
         self.ent_prod_pventa.delete(0, "end")
         self.ent_prod_stock.delete(0, "end")
         self.ent_prod_codigo.focus_set()
+
 
     def guardar_nuevo_producto(self):
         codigo, nombre = self.ent_prod_codigo.get().strip(), self.ent_prod_nombre.get().strip()
@@ -748,6 +755,7 @@ class VentanaPOS(ctk.CTk):
         except ValueError as e:
             messagebox.showerror("Error", str(e))
 
+
     def eliminar_producto_inventario(self):
         seleccion = self.tabla_inv.selection()
 
@@ -763,6 +771,7 @@ class VentanaPOS(ctk.CTk):
                 self.cargar_tabla_inventario()
             except ValueError as e:
                 messagebox.showerror("Error", str(e))
+
 
     def cargar_producto_para_editar(self):
         seleccion = self.tabla_inv.selection()
@@ -780,21 +789,29 @@ class VentanaPOS(ctk.CTk):
         self.ent_prod_stock.insert(0, str(valores[4]))
         self.ent_prod_codigo.configure(state="disabled")
 
+
     # ==================================================================
     # ATAJOS DE TECLADO Y NAVEGACIÓN
     # ==================================================================
+
+    def _solo_en_ventas(self, accion):
+        if self.modulo_actual == "ventas":
+            accion()
+
+
     def configurar_atajos(self):
         self.bind("<F1>", lambda e: self.mostrar_modulo("ventas"))
         self.bind("<F2>", lambda e: self.mostrar_modulo("productos"))
         self.bind("<F3>", lambda e: self.mostrar_modulo("inventario"))
         self.bind("<F4>", lambda e: self.mostrar_modulo("corte"))
-        self.bind("<F5>", self.cambiar_cantidad_seleccionada)
-        self.bind("<F7>", lambda e: self.modal_movimiento_stock("entrada"))
-        self.bind("<F8>", lambda e: self.modal_movimiento_stock("salida"))
-        self.bind("<F10>", self.buscar_articulo_modal)
-        self.bind("<F12>", self.cobrar_venta)
-        self.bind("<Insert>", lambda e: self.modal_articulo_varios())
+        self.bind("<F5>", lambda e: self._solo_en_ventas(self.cambiar_cantidad_seleccionada))
+        self.bind("<F7>", lambda e: self._solo_en_ventas(lambda: self.modal_movimiento_stock("entrada")))
+        self.bind("<F8>", lambda e: self._solo_en_ventas(lambda: self.modal_movimiento_stock("salida")))
+        self.bind("<F10>", lambda e: self._solo_en_ventas(self.buscar_articulo_modal))
+        self.bind("<F12>", lambda e: self._solo_en_ventas(self.cobrar_venta))
+        self.bind("<Insert>", lambda e: self._solo_en_ventas(self.modal_articulo_varios))
         self.bind("<Delete>", self.borrar_articulo_seleccionado)
+
 
     def mostrar_modulo(self, nombre_modulo):
         self.modulo_actual = nombre_modulo
@@ -811,9 +828,11 @@ class VentanaPOS(ctk.CTk):
         elif nombre_modulo == "inventario": self.cargar_pantalla_inventario()
         elif nombre_modulo == "corte": self.cargar_pantalla_corte()
 
+
     # ==================================================================
     # LÓGICA DE VENTAS (USANDO DECIMAL)
     # ==================================================================
+
     def escaneo_codigo(self, event=None):
         codigo = self.entrada_codigo.get().strip()
         self.entrada_codigo.delete(0, "end")
@@ -973,20 +992,20 @@ class VentanaPOS(ctk.CTk):
 
     def modal_confirmacion_cobro(self, total, efectivo, cambio):
         ventana = ctk.CTkToplevel(self)
-        ventana.title("Confirmar Cobro"); 
+        ventana.title("Confirmar Cobro") 
         self.update_idletasks()
         ventana.geometry(f"450x300+{self.winfo_x() + (self.winfo_width()//2) - 225}+{self.winfo_y() + (self.winfo_height()//2) - 150}")
-        ventana.configure(fg_color=COLOR_FONDO); 
-        ventana.transient(self); 
-        ventana.grab_set(); 
+        ventana.configure(fg_color=COLOR_FONDO) 
+        ventana.transient(self) 
+        ventana.grab_set() 
         ventana.focus_force()
 
         def cobrar_con_ticket(e=None): 
-            self.finalizar_venta_real(total, efectivo, cambio, True, ventana); 
+            self.finalizar_venta_real(total, efectivo, cambio, True, ventana) 
             return "break"
 
         def cobrar_sin_ticket(e=None): 
-            self.finalizar_venta_real(total, efectivo, cambio, False, ventana); 
+            self.finalizar_venta_real(total, efectivo, cambio, False, ventana) 
             return "break"
 
         ctk.CTkLabel(ventana, text="Confirmación de Venta", font=("Segoe UI", 18, "bold"), text_color=COLOR_TEXTO).pack(pady=(20, 10))
@@ -1022,7 +1041,7 @@ class VentanaPOS(ctk.CTk):
             else:
                 messagebox.showinfo("Éxito", f"Venta: #{ticket_id}\nCambio: ${cambio:.2f}")
 
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, sqlite3.Error) as error:
             messagebox.showerror("Error al cobrar", str(error), parent=ventana)
     
 
@@ -1032,7 +1051,9 @@ class VentanaPOS(ctk.CTk):
         txt = f"============= POS ABARROTES =============\nTicket: #{ticket_id}\nFecha:  {fecha}\n---------------------------------------\nCANT DESCRIPCION      PRECIO   IMPORTE \n---------------------------------------\n"
 
         for i in carrito:
-            txt += f"{str(i['cantidad']).ljust(4)}{str(i['nombre'])[:15].ljust(16)}{f'${i["precio"]:.2f}'.rjust(8)}{f'${i["importe"]:.2f}'.rjust(9)}\n"
+            precio_txt = f"${i['precio']:.2f}"
+            importe_txt = f"${i['importe']:.2f}"
+            txt += f"{str(i['cantidad']).ljust(4)}{str(i['nombre'])[:15].ljust(16)}{precio_txt.rjust(8)}{importe_txt.rjust(9)}\n"
 
         txt += f"---------------------------------------\nTOTAL:                     ${total:8.2f}\nEFECTIVO:                  ${efectivo:8.2f}\nCAMBIO:                    ${cambio:8.2f}\n=======================================\n        ¡GRACIAS POR SU COMPRA!        \n"
         tb = ctk.CTkTextbox(vt, font=("Consolas", 13), fg_color="#F0F0F0", text_color="#000000"); tb.pack(fill="both", expand=True, padx=10, pady=10); tb.insert("1.0", txt); tb.configure(state="disabled")
