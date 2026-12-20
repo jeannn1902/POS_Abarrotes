@@ -160,21 +160,38 @@ def guardar_ventas(ventas):
     _guardar_json(ARCHIVO_VENTAS, ventas)
 
 
-def procesar_venta(items_venta, total_venta=0.0, efectivo=0.0, cambio=0.0):
+def procesar_venta(items_venta, efectivo=0.0):
     """Registra el ticket y descuenta existencias de artículos inventariados.
 
     Los renglones VARIOS no pertenecen al inventario y por eso no descuentan stock.
     Primero valida todas las existencias y después guarda el inventario una sola vez,
     evitando descuentos parciales si algún producto no tiene stock suficiente.
     """
+    if not items_venta:
+        raise ValueError("No hay items de venta")
+
     inventario = cargar_inventario()
     por_codigo = {str(p.get("codigo")): p for p in inventario}
     cantidades = {}
+
+    total = centavos(0)
+
     for item in items_venta:
         codigo = str(item.get("codigo", ""))
+        cantidad = int(item.get("cantidad", 0))
+
+        if cantidad <= 0:
+            raise ValueError("La cantidad de items es menor a 0")
+
+        precio = centavos(item.get("precio", item.get("precio_venta", 0)))
+        if precio < 0:
+            raise ValueError("El precio no puede ser negativo.")
+        total += centavos(precio * cantidad)
+
         if codigo == "VARIOS":
             continue
-        cantidades[codigo] = cantidades.get(codigo, 0) + int(item.get("cantidad", 0))
+
+        cantidades[codigo] = cantidades.get(codigo, 0) + cantidad
 
     for codigo, cantidad in cantidades.items():
         producto = por_codigo.get(codigo)
@@ -192,9 +209,12 @@ def procesar_venta(items_venta, total_venta=0.0, efectivo=0.0, cambio=0.0):
     ventas = cargar_ventas()
     ahora = datetime.now()
     id_venta = f"{int(time.time() * 1000000)}"
-    total = centavos(total_venta)
     pago = centavos(efectivo)
-    vuelto = centavos(cambio)
+
+    if pago < total:
+        raise ValueError("El efectivo es insuficiente.")
+
+    vuelto = centavos(pago - total)
     nueva_venta = {
         "id_venta": id_venta,
         "fecha": ahora.strftime("%Y-%m-%d %H:%M:%S"),
@@ -209,4 +229,4 @@ def procesar_venta(items_venta, total_venta=0.0, efectivo=0.0, cambio=0.0):
     ventas.append(nueva_venta)
     guardar_ventas(ventas)
     guardar_inventario(inventario)
-    return id_venta
+    return nueva_venta

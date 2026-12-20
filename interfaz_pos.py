@@ -4,7 +4,6 @@
 # FECHA: 10 de noviembre del 2026
 # ARCHIVO: interfaz_pos.py
 # ======================================================================
-from datetime import datetime
 from decimal import Decimal
 from tkinter import messagebox, ttk
 
@@ -25,28 +24,55 @@ from logica_pos import (
 # CONFIGURACIÓN VISUAL
 # ======================================================================
 
-ctk.set_appearance_mode("dark")
+ctk.set_appearance_mode("light")
 ctk.set_default_color_theme("blue")
 
-COLOR_FONDO = "#111827"
-COLOR_SIDEBAR = "#172033"
-COLOR_PANEL = "#202C3D"
-COLOR_PANEL_SECUNDARIO = "#2D3B50"
-COLOR_CAMPO = "#182334"
+COLOR_FONDO = "#EAF0F7"
+COLOR_SIDEBAR = "#20324A"
+COLOR_PANEL = "#F9FBFE"
+COLOR_PANEL_SECUNDARIO = "#E6EDF6"
+COLOR_CAMPO = "#FFFFFF"
 
-COLOR_AZUL = "#3978F6"
-COLOR_AZUL_HOVER = "#2D65D8"
-COLOR_CYAN = "#38BDF8"
+COLOR_AZUL = "#2563C9"
+COLOR_AZUL_HOVER = "#1E4FA3"
+COLOR_CYAN = "#3285D1"
 
-COLOR_VERDE = "#16A765"
-COLOR_VERDE_HOVER = "#128653"
+COLOR_VERDE = "#23855D"
+COLOR_VERDE_HOVER = "#1B6849"
 
-COLOR_ROJO = "#E05252"
-COLOR_NARANJA = "#F4A62A"
+COLOR_ROJO = "#C94A4A"
+COLOR_NARANJA = "#D97706"
 
-COLOR_TEXTO = "#F8FAFC"
-COLOR_TEXTO_SECUNDARIO = "#C1CDDC"
-COLOR_BORDE = "#46566D"
+COLOR_TEXTO = "#1E293B"
+COLOR_TEXTO_SECUNDARIO = "#64748B"
+COLOR_BORDE = "#B9C8D9"
+COLOR_BORDE_SUAVE = "#D3DFEC"
+COLOR_ACCION_SECUNDARIA = "#E7F0FF"
+COLOR_ACCION_HOVER = "#D5E4FA"
+COLOR_TARJETA_TOTAL = "#EAF8F0"
+COLOR_TARJETA_EFECTIVO = "#EAF2FF"
+COLOR_TARJETA_CAMBIO = "#FFF3E3"
+
+# --- Acentos exclusivos de la tabla del ticket de ventas ---
+COLOR_TICKET_HEADER_BG = "#DCE7F5"
+COLOR_TICKET_HEADER_BORDE = "#A9C0DC"
+COLOR_TICKET_FILA_PAR = "#FFFFFF"
+COLOR_TICKET_FILA_IMPAR = "#EFF4FA"
+COLOR_TICKET_SELECCION = "#2F6DB6"
+
+# Acento AZUL de la columna Código y acento VERDE de la columna Importe.
+# Cada una vive en su propia mini-tabla (ttk.Treeview) sincronizada con el resto,
+# porque ttk.Treeview no permite pintar el fondo de una sola columna dentro de
+# una misma tabla (el fondo solo se puede definir por FILA completa).
+COLOR_TICKET_HEADER_AZUL = "#CFE0F7"
+COLOR_TICKET_HEADER_AZUL_HOVER = "#BBD3F0"
+COLOR_TICKET_FILA_AZUL_PAR = "#EAF2FF"
+COLOR_TICKET_FILA_AZUL_IMPAR = "#D7E6FB"
+
+COLOR_TICKET_HEADER_VERDE = "#CDEEDC"
+COLOR_TICKET_HEADER_VERDE_HOVER = "#B9E4CE"
+COLOR_TICKET_FILA_VERDE_PAR = "#EAF8F0"
+COLOR_TICKET_FILA_VERDE_IMPAR = "#D7F0E2"
 
 # ======================================================================
 # CLASE PRINCIPAL
@@ -64,7 +90,8 @@ class VentanaPOS(ctk.CTk):
         
         self.lineas_ticket = []
         self.modulo_actual = "ventas"
-        
+        self._sync_seleccion_ticket = False  # evita recursión al sincronizar selección entre mini-tablas
+
         self.configurar_estilos_tabla()
         self.configurar_distribucion()
         self.crear_area_principal()
@@ -75,12 +102,59 @@ class VentanaPOS(ctk.CTk):
     def configurar_estilos_tabla(self):
         estilo = ttk.Style(self)
         estilo.theme_use("default")
-        estilo.configure("Treeview", background=COLOR_PANEL, foreground=COLOR_TEXTO, fieldbackground=COLOR_PANEL, borderwidth=0, rowheight=32, font=("Segoe UI", 10))
-        estilo.configure("Treeview.Heading", background="#3A4B63", foreground="#FFFFFF", borderwidth=0, relief="flat", padding=(9, 8), font=("Segoe UI", 10, "bold"))
-        estilo.map("Treeview", background=[("selected", "#285DB5")], foreground=[("selected", "#FFFFFF")])
-        estilo.map("Treeview.Heading", background=[("active", "#465A76")])
+        estilo.configure("Treeview", background=COLOR_PANEL, foreground=COLOR_TEXTO, fieldbackground=COLOR_PANEL, borderwidth=0, rowheight=54, font=("Segoe UI", 16))
+        estilo.configure("Treeview.Heading", background="#E1EAF4", foreground=COLOR_TEXTO, borderwidth=0, relief="flat", padding=(10, 12), font=("Segoe UI", 14, "bold"))
+        estilo.map("Treeview", background=[("selected", "#2F6DB6")], foreground=[("selected", "#FFFFFF")])
+        estilo.map("Treeview.Heading", background=[("active", "#D4E1EF")])
         estilo.configure("Vertical.TScrollbar", background=COLOR_PANEL_SECUNDARIO, troughcolor=COLOR_PANEL, bordercolor=COLOR_PANEL, arrowcolor=COLOR_TEXTO_SECUNDARIO, relief="flat", borderwidth=0)
         estilo.map("Vertical.TScrollbar", background=[("active", COLOR_BORDE)])
+
+        # --- Estilo exclusivo para la tabla del ticket de ventas ---
+        # Un estilo separado ("Ticket.*") evita tocar "Treeview" / "Treeview.Heading",
+        # que siguen usando las tablas de Productos, Inventario y Corte sin cambios.
+        estilo.configure(
+            "Ticket.Treeview",
+            background=COLOR_PANEL, foreground=COLOR_TEXTO, fieldbackground=COLOR_PANEL,
+            borderwidth=0, relief="flat", rowheight=52, font=("Segoe UI", 16), indent=0,
+        )
+        estilo.map("Ticket.Treeview", background=[("selected", COLOR_TICKET_SELECCION)], foreground=[("selected", "#FFFFFF")])
+        estilo.configure(
+            "Ticket.Treeview.Heading",
+            background=COLOR_TICKET_HEADER_BG, foreground=COLOR_TEXTO,
+            borderwidth=0, relief="flat",
+            padding=(14, 13), font=("Segoe UI", 13, "bold"),
+        )
+        estilo.map("Ticket.Treeview.Heading", background=[("active", "#CBDCF0")])
+
+        # --- Estilo AZUL: mini-tabla exclusiva de la columna Código ---
+        estilo.configure(
+            "TicketAzul.Treeview",
+            background=COLOR_TICKET_FILA_AZUL_PAR, foreground=COLOR_TEXTO, fieldbackground=COLOR_TICKET_FILA_AZUL_PAR,
+            borderwidth=0, relief="flat", rowheight=52, font=("Segoe UI", 16), indent=0,
+        )
+        estilo.map("TicketAzul.Treeview", background=[("selected", COLOR_TICKET_SELECCION)], foreground=[("selected", "#FFFFFF")])
+        estilo.configure(
+            "TicketAzul.Treeview.Heading",
+            background=COLOR_TICKET_HEADER_AZUL, foreground=COLOR_TEXTO,
+            borderwidth=0, relief="flat",
+            padding=(14, 13), font=("Segoe UI", 13, "bold"),
+        )
+        estilo.map("TicketAzul.Treeview.Heading", background=[("active", COLOR_TICKET_HEADER_AZUL_HOVER)])
+
+        # --- Estilo VERDE: mini-tabla exclusiva de la columna Importe ---
+        estilo.configure(
+            "TicketVerde.Treeview",
+            background=COLOR_TICKET_FILA_VERDE_PAR, foreground=COLOR_TEXTO, fieldbackground=COLOR_TICKET_FILA_VERDE_PAR,
+            borderwidth=0, relief="flat", rowheight=52, font=("Segoe UI", 16), indent=0,
+        )
+        estilo.map("TicketVerde.Treeview", background=[("selected", COLOR_TICKET_SELECCION)], foreground=[("selected", "#FFFFFF")])
+        estilo.configure(
+            "TicketVerde.Treeview.Heading",
+            background=COLOR_TICKET_HEADER_VERDE, foreground=COLOR_TEXTO,
+            borderwidth=0, relief="flat",
+            padding=(14, 13), font=("Segoe UI", 13, "bold"),
+        )
+        estilo.map("TicketVerde.Treeview.Heading", background=[("active", COLOR_TICKET_HEADER_VERDE_HOVER)])
 
     def configurar_distribucion(self):
         self.grid_columnconfigure(0, weight=1)
@@ -92,23 +166,24 @@ class VentanaPOS(ctk.CTk):
         self.area_principal.grid_columnconfigure(0, weight=1)
         self.area_principal.grid_rowconfigure(1, weight=1)
 
-        self.header = ctk.CTkFrame(self.area_principal, fg_color=COLOR_PANEL, corner_radius=7, height=38)
+        self.header = ctk.CTkFrame(self.area_principal, fg_color=COLOR_PANEL, corner_radius=14, height=48, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.header.grid(row=0, column=0, sticky="ew", pady=(0, 7))
         self.frame_nav_top = ctk.CTkFrame(self.header, fg_color="transparent")
-        self.frame_nav_top.pack(side="left", padx=7, pady=4)
+        self.frame_nav_top.pack(side="left", padx=12, pady=5)
 
         self.botones_nav = {}
         opciones = [("ventas", "▦  [F1] Ventas"), ("productos", "▤  [F2] Productos"), ("inventario", "▥  [F3] Inventario"), ("corte", "▧  [F4] Corte")]
+        
         for modulo, texto in opciones:
             boton = ctk.CTkButton(
-                self.frame_nav_top, text=texto, height=30, width=132, corner_radius=7, font=("Segoe UI", 11, "bold"),
+                self.frame_nav_top, text=texto, height=34, width=140, corner_radius=10, font=("Segoe UI", 14, "bold"),
                 fg_color="transparent", hover_color=COLOR_PANEL_SECUNDARIO, text_color=COLOR_TEXTO_SECUNDARIO,
                 command=lambda m=modulo: self.mostrar_modulo(m)
             )
-            boton.pack(side="left", padx=2)
+            boton.pack(side="left", padx=4)
             self.botones_nav[modulo] = boton
 
-        self.lbl_estado = ctk.CTkLabel(self.header, text="● Sistema activo local", font=("Segoe UI", 12, "bold"), text_color=COLOR_VERDE)
+        self.lbl_estado = ctk.CTkLabel(self.header, text="● Sistema activo local", font=("Segoe UI", 14, "bold"), text_color=COLOR_VERDE)
         self.lbl_estado.pack(side="right", padx=18)
 
         self.contenedor_modulos = ctk.CTkFrame(self.area_principal, fg_color="transparent")
@@ -132,91 +207,133 @@ class VentanaPOS(ctk.CTk):
         self.frame_ventas.grid_rowconfigure(1, weight=1)
         self.frame_ventas.grid_rowconfigure(2, weight=0)
 
-        self.frame_busqueda = ctk.CTkFrame(self.frame_ventas, fg_color=COLOR_PANEL, corner_radius=4)
+        self.frame_busqueda = ctk.CTkFrame(self.frame_ventas, fg_color=COLOR_PANEL, corner_radius=14, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_busqueda.grid(row=0, column=0, sticky="ew", pady=(0, 7))
         self.frame_busqueda_top = ctk.CTkFrame(self.frame_busqueda, fg_color="transparent")
-        self.frame_busqueda_top.pack(fill="x", padx=7, pady=(5, 2))
+        self.frame_busqueda_top.pack(fill="x", padx=12, pady=(10, 5))
 
-        ctk.CTkLabel(self.frame_busqueda_top, text="Código del Producto:", font=("Segoe UI", 9, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(side="left", padx=(0, 10))
-        self.entrada_codigo = ctk.CTkEntry(self.frame_busqueda_top, placeholder_text="Escanea o escribe el código...", font=("Segoe UI", 12), height=29, corner_radius=7, border_color=COLOR_BORDE, fg_color=COLOR_CAMPO)
+        ctk.CTkLabel(self.frame_busqueda_top, text="Código del Producto:", font=("Segoe UI", 12, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(side="left", padx=(0, 10))
+        self.entrada_codigo = ctk.CTkEntry(self.frame_busqueda_top, placeholder_text="Escanea o escribe el código...", font=("Segoe UI", 16), height=40, corner_radius=10, border_color=COLOR_BORDE, fg_color=COLOR_CAMPO)
         self.entrada_codigo.pack(side="left", fill="x", expand=True)
         self.entrada_codigo.bind("<Return>", self.escaneo_codigo)
-        ctk.CTkButton(self.frame_busqueda_top, text="✔ ENTER - Agregar Producto", command=self.escaneo_codigo, height=29, width=175, corner_radius=7, fg_color=COLOR_PANEL_SECUNDARIO, hover_color="#465A76", text_color=COLOR_TEXTO, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(10, 0))
+        ctk.CTkButton(self.frame_busqueda_top, text="✔ ENTER - Agregar Producto", command=self.escaneo_codigo, height=36, width=205, corner_radius=10, border_width=1, border_color=COLOR_BORDE, fg_color=COLOR_ACCION_SECUNDARIA, hover_color=COLOR_ACCION_HOVER, text_color=COLOR_TEXTO, font=("Segoe UI", 13, "bold")).pack(side="left", padx=(10, 0))
 
         self.frame_acciones = ctk.CTkFrame(self.frame_busqueda, fg_color="transparent")
-        self.frame_acciones.pack(fill="x", padx=7, pady=(0, 5))
-        botones_herramientas = [("[INS] Varios", self.modal_articulo_varios, COLOR_PANEL_SECUNDARIO), ("[F10] Buscar", self.buscar_articulo_modal, COLOR_AZUL), ("[F5] Cambiar cantidad", self.cambiar_cantidad_seleccionada, COLOR_PANEL_SECUNDARIO), ("[F7] Entradas", lambda: self.modal_movimiento_stock("entrada"), COLOR_PANEL_SECUNDARIO), ("[F8] Salidas", lambda: self.modal_movimiento_stock("salida"), COLOR_PANEL_SECUNDARIO), ("[DEL] Borrar Art.", self.borrar_articulo_seleccionado, "#B83F4B")]
-        
-        for texto, comando, color in botones_herramientas:
-            ctk.CTkButton(self.frame_acciones, text=texto, command=comando, height=25, width=125, corner_radius=7, fg_color=color, hover_color=COLOR_AZUL_HOVER if color == COLOR_AZUL else ("#8F343D" if color == "#A94444" else "#465A76"), font=("Segoe UI", 9, "bold"), text_color=COLOR_TEXTO).pack(side="left", padx=(0, 8))
+        self.frame_acciones.pack(fill="x", padx=12, pady=(2, 10))
+        botones_herramientas = [("[INS] Varios", self.modal_articulo_varios, COLOR_ACCION_SECUNDARIA), ("[F10] Buscar", self.buscar_articulo_modal, COLOR_ACCION_SECUNDARIA), ("[F5] Cambiar cantidad", self.cambiar_cantidad_seleccionada, COLOR_ACCION_SECUNDARIA), ("[F7] Entradas", lambda: self.modal_movimiento_stock("entrada"), COLOR_ACCION_SECUNDARIA), ("[F8] Salidas", lambda: self.modal_movimiento_stock("salida"), COLOR_ACCION_SECUNDARIA), ("[DEL] Borrar Art.", self.borrar_articulo_seleccionado, "#C2414D")]
 
-        self.frame_ticket = ctk.CTkFrame(self.frame_ventas, fg_color=COLOR_PANEL, corner_radius=4)
+        for columna in range(len(botones_herramientas)):
+            self.frame_acciones.grid_columnconfigure(columna, weight=1, uniform="acciones")
+
+        for columna, (texto, comando, color) in enumerate(botones_herramientas):
+            ctk.CTkButton(
+                self.frame_acciones, text=texto, command=comando, height=34,
+                corner_radius=10, border_width=1, border_color=COLOR_BORDE,
+                fg_color=color,
+                hover_color="#A5313C" if color == "#C2414D" else COLOR_ACCION_HOVER,
+                font=("Segoe UI", 12, "bold"), text_color=COLOR_TEXTO
+            ).grid(row=0, column=columna, sticky="ew", padx=6, pady=2)
+
+        self.frame_ticket = ctk.CTkFrame(self.frame_ventas, fg_color=COLOR_PANEL, corner_radius=14, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_ticket.grid(row=1, column=0, sticky="nsew", padx=0, pady=(0, 7))
         self.frame_ticket.grid_columnconfigure(0, weight=1)
         self.frame_ticket.grid_rowconfigure(1, weight=1)
 
         self.frame_ticket_header = ctk.CTkFrame(self.frame_ticket, fg_color="transparent")
-        self.frame_ticket_header.grid(row=0, column=0, sticky="ew", padx=7, pady=(4, 3))
-        ctk.CTkLabel(self.frame_ticket_header, text="Ticket 1", font=("Segoe UI", 11, "bold"), text_color=COLOR_TEXTO).pack(side="left")
-        self.lbl_cant_articulos = ctk.CTkLabel(self.frame_ticket_header, text="0 productos en la venta actual", font=("Segoe UI", 9, "bold"), text_color=COLOR_AZUL)
+        self.frame_ticket_header.grid(row=0, column=0, sticky="ew", padx=29, pady=(3, 2))
+        ctk.CTkLabel(self.frame_ticket_header, text="Ticket 1", font=("Segoe UI", 14, "bold"), text_color=COLOR_TEXTO).pack(side="left")
+        self.lbl_cant_articulos = ctk.CTkLabel(self.frame_ticket_header, text="0 productos en la venta actual", font=("Segoe UI", 12, "bold"), text_color=COLOR_AZUL)
         self.lbl_cant_articulos.pack(side="right")
 
         self.frame_tabla = ctk.CTkFrame(self.frame_ticket, fg_color="transparent")
-        self.frame_tabla.grid(row=1, column=0, sticky="nsew", padx=6, pady=(0, 5))
-        self.frame_tabla.grid_columnconfigure(0, weight=1)
+        self.frame_tabla.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        # 5 columnas internas: Código | (Descripción/Precio/Cantidad) | Importe | Existencia | scrollbar.
+        # La columna 1 (centro) es la única que se expande; las demás tienen ancho fijo.
+        self.frame_tabla.grid_columnconfigure(1, weight=1)
         self.frame_tabla.grid_rowconfigure(0, weight=1)
 
-        columnas = ("codigo", "descripcion", "precio", "cantidad", "importe", "existencia")
-        self.tabla = ttk.Treeview(self.frame_tabla, columns=columnas, show="headings")
-        self.tabla.tag_configure("fila_par", background="#202C3D", foreground="#F8FAFC")
-        self.tabla.tag_configure("fila_impar", background="#26354A", foreground="#F8FAFC")
-        
-        encabezados = {"codigo": "CÓDIGO", "descripcion": "DESCRIPCIÓN DEL PRODUCTO", "precio": "PRECIO VENTA", "cantidad": "CANT.", "importe": "IMPORTE", "existencia": "EXISTENCIA"}
-        for columna, texto in encabezados.items(): 
-            self.tabla.heading(columna, text=texto)
+        # ttk.Treeview solo permite pintar el fondo por FILA completa, nunca por columna
+        # individual dentro de una misma tabla. Por eso Código e Importe viven en su propia
+        # mini-tabla (con su propio estilo de color) perfectamente sincronizada con las demás:
+        # mismo iid por fila, mismo scroll y misma selección, para que se vean como una sola tabla.
+        self.tabla_codigo = ttk.Treeview(self.frame_tabla, columns=("codigo",), show="headings", style="TicketAzul.Treeview")
+        self.tabla_centro = ttk.Treeview(self.frame_tabla, columns=("descripcion", "precio", "cantidad"), show="headings", style="Ticket.Treeview")
+        self.tabla_importe = ttk.Treeview(self.frame_tabla, columns=("importe",), show="headings", style="TicketVerde.Treeview")
+        self.tabla_existencia = ttk.Treeview(self.frame_tabla, columns=("existencia",), show="headings", style="Ticket.Treeview")
+        self.tabla = self.tabla_centro  # alias de compatibilidad (la descripción sigue siendo la referencia "principal")
+        self._tablas_ticket = (self.tabla_codigo, self.tabla_centro, self.tabla_importe, self.tabla_existencia)
 
-        self.tabla.column("codigo", width=105, minwidth=85, anchor="center", stretch=False)
-        self.tabla.column("descripcion", width=230, minwidth=140, anchor="w", stretch=True)
-        self.tabla.column("precio", width=100, minwidth=80, anchor="e", stretch=False)
-        self.tabla.column("cantidad", width=70, minwidth=60, anchor="center", stretch=False)
-        self.tabla.column("importe", width=100, minwidth=90, anchor="e", stretch=False)
-        self.tabla.column("existencia", width=90, minwidth=80, anchor="center", stretch=False)
-        
-        scroll = ttk.Scrollbar(self.frame_tabla, orient="vertical", command=self.tabla.yview)
-        self.tabla.configure(yscrollcommand=scroll.set)
-        self.tabla.grid(row=0, column=0, sticky="nsew")
-        scroll.grid(row=0, column=1, sticky="ns")
+        self.tabla_codigo.tag_configure("fila_par", background=COLOR_TICKET_FILA_AZUL_PAR, foreground=COLOR_TEXTO)
+        self.tabla_codigo.tag_configure("fila_impar", background=COLOR_TICKET_FILA_AZUL_IMPAR, foreground=COLOR_TEXTO)
+        self.tabla_centro.tag_configure("fila_par", background=COLOR_TICKET_FILA_PAR, foreground=COLOR_TEXTO)
+        self.tabla_centro.tag_configure("fila_impar", background=COLOR_TICKET_FILA_IMPAR, foreground=COLOR_TEXTO)
+        self.tabla_importe.tag_configure("fila_par", background=COLOR_TICKET_FILA_VERDE_PAR, foreground=COLOR_TEXTO)
+        self.tabla_importe.tag_configure("fila_impar", background=COLOR_TICKET_FILA_VERDE_IMPAR, foreground=COLOR_TEXTO)
+        self.tabla_existencia.tag_configure("fila_par", background=COLOR_TICKET_FILA_PAR, foreground=COLOR_TEXTO)
+        self.tabla_existencia.tag_configure("fila_impar", background=COLOR_TICKET_FILA_IMPAR, foreground=COLOR_TEXTO)
 
-        self.frame_cobro = ctk.CTkFrame(self.frame_ventas, fg_color=COLOR_PANEL, corner_radius=4)
+        # Todos los títulos van a la izquierda (estilo Eleventa); los anchos evitan que se corten.
+        self.tabla_codigo.heading("codigo", text="CÓDIGO", anchor="w")
+        self.tabla_codigo.column("codigo", width=165, minwidth=155, anchor="w", stretch=False)
+
+        self.tabla_centro.heading("descripcion", text="DESCRIPCIÓN DEL PRODUCTO", anchor="w")
+        self.tabla_centro.heading("precio", text="PRECIO VENTA", anchor="w")
+        self.tabla_centro.heading("cantidad", text="CANTIDAD", anchor="w")
+        self.tabla_centro.column("descripcion", width=350, minwidth=270, anchor="w", stretch=True)
+        self.tabla_centro.column("precio", width=185, minwidth=175, anchor="w", stretch=False)
+        self.tabla_centro.column("cantidad", width=150, minwidth=140, anchor="w", stretch=False)
+
+        self.tabla_importe.heading("importe", text="IMPORTE", anchor="w")
+        self.tabla_importe.column("importe", width=180, minwidth=170, anchor="w", stretch=False)
+
+        self.tabla_existencia.heading("existencia", text="EXISTENCIA", anchor="w")
+        self.tabla_existencia.column("existencia", width=180, minwidth=170, anchor="w", stretch=False)
+
+        scroll = ttk.Scrollbar(self.frame_tabla, orient="vertical", command=self._desplazar_tablas_ticket)
+        self.tabla_codigo.configure(yscrollcommand=scroll.set)
+
+        self.tabla_codigo.grid(row=0, column=0, sticky="nsew")
+        self.tabla_centro.grid(row=0, column=1, sticky="nsew")
+        self.tabla_importe.grid(row=0, column=2, sticky="nsew")
+        self.tabla_existencia.grid(row=0, column=3, sticky="nsew")
+        scroll.grid(row=0, column=4, sticky="ns")
+
+        for _tv in self._tablas_ticket:
+            _tv.bind("<MouseWheel>", self._rueda_tablas_ticket)
+            _tv.bind("<<TreeviewSelect>>", lambda e, origen=_tv: self._sincronizar_seleccion_ticket(origen))
+
+        self.frame_cobro = ctk.CTkFrame(self.frame_ventas, fg_color=COLOR_PANEL, corner_radius=14, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_cobro.grid(row=2, column=0, sticky="ew", pady=(0, 0))
         self.frame_cobro.grid_columnconfigure(0, weight=20)
         self.frame_cobro.grid_columnconfigure(1, weight=25)
         self.frame_cobro.grid_columnconfigure(2, weight=20)
         self.frame_cobro.grid_columnconfigure(3, weight=23)
 
-        ctk.CTkLabel(self.frame_cobro, text="Resumen de cobro", font=("Segoe UI", 10, "bold"), text_color=COLOR_TEXTO).grid(row=0, column=0, columnspan=4, sticky="w", padx=12, pady=(6, 0))
-        
-        self.frame_total = ctk.CTkFrame(self.frame_cobro, fg_color=COLOR_PANEL_SECUNDARIO, corner_radius=4)
-        self.frame_total.grid(row=1, column=0, sticky="ew", padx=(10, 6), pady=7)
-        ctk.CTkLabel(self.frame_total, text="TOTAL A PAGAR", font=("Segoe UI", 9, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(5, 1))
-        self.lbl_total = ctk.CTkLabel(self.frame_total, text="$0.00", font=("Segoe UI", 21, "bold"), text_color=COLOR_VERDE)
-        self.lbl_total.pack(pady=(0, 5))
+        ctk.CTkLabel(self.frame_cobro, text="Resumen de cobro", font=("Segoe UI", 11, "bold"), text_color=COLOR_TEXTO).grid(row=0, column=0, columnspan=4, sticky="w", padx=14, pady=(6, 0))
 
-        self.frame_efectivo = ctk.CTkFrame(self.frame_cobro, fg_color=COLOR_PANEL_SECUNDARIO, corner_radius=4)
-        self.frame_efectivo.grid(row=1, column=1, sticky="ew", padx=6, pady=7)
-        ctk.CTkLabel(self.frame_efectivo, text="EFECTIVO RECIBIDO", font=("Segoe UI", 9, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(5, 1))
-        self.entrada_efectivo = ctk.CTkEntry(self.frame_efectivo, placeholder_text="$ 0.00", font=("Segoe UI", 16, "bold"), height=29, justify="center", corner_radius=7, fg_color=COLOR_CAMPO, border_color=COLOR_BORDE, border_width=1)
-        self.entrada_efectivo.pack(fill="x", padx=9, pady=(0, 5))
+        self.frame_total = ctk.CTkFrame(self.frame_cobro, fg_color=COLOR_TARJETA_TOTAL, corner_radius=10, border_width=1, border_color="#C8E8D4")
+        self.frame_total.grid(row=1, column=0, sticky="ew", padx=(12, 6), pady=(5, 8))
+        ctk.CTkLabel(self.frame_total, text="TOTAL A PAGAR", font=("Segoe UI", 10, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(5, 0))
+        self.lbl_total = ctk.CTkLabel(self.frame_total, text="$0.00", font=("Segoe UI", 20, "bold"), text_color=COLOR_VERDE)
+        self.lbl_total.pack(pady=(0, 3))
+
+        self.frame_efectivo = ctk.CTkFrame(self.frame_cobro, fg_color=COLOR_TARJETA_EFECTIVO, corner_radius=10, border_width=1, border_color="#C9DCF6")
+        self.frame_efectivo.grid(row=1, column=1, sticky="ew", padx=6, pady=(5, 8))
+        ctk.CTkLabel(self.frame_efectivo, text="EFECTIVO RECIBIDO", font=("Segoe UI", 10, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(5, 0))
+        self.entrada_efectivo = ctk.CTkEntry(self.frame_efectivo, placeholder_text="$ 0.00", font=("Segoe UI", 15, "bold"), height=28, justify="center", corner_radius=8, fg_color=COLOR_CAMPO, border_color=COLOR_BORDE, border_width=1)
+        self.entrada_efectivo.pack(fill="x", padx=9, pady=(2, 4))
         self.entrada_efectivo.bind("<KeyRelease>", self.calcular_cambio_en_vivo)
 
-        self.frame_cambio = ctk.CTkFrame(self.frame_cobro, fg_color=COLOR_PANEL_SECUNDARIO, corner_radius=4)
-        self.frame_cambio.grid(row=1, column=2, sticky="ew", padx=6, pady=7)
-        ctk.CTkLabel(self.frame_cambio, text="CAMBIO", font=("Segoe UI", 9, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(5, 1))
-        self.lbl_cambio = ctk.CTkLabel(self.frame_cambio, text="$0.00", font=("Segoe UI", 21, "bold"), text_color=COLOR_NARANJA)
-        self.lbl_cambio.pack(pady=(0, 5))
+        self.frame_cambio = ctk.CTkFrame(self.frame_cobro, fg_color=COLOR_TARJETA_CAMBIO, corner_radius=10, border_width=1, border_color="#F3D8AE")
+        self.frame_cambio.grid(row=1, column=2, sticky="ew", padx=6, pady=(5, 8))
+        ctk.CTkLabel(self.frame_cambio, text="CAMBIO", font=("Segoe UI", 10, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(5, 0))
+        self.lbl_cambio = ctk.CTkLabel(self.frame_cambio, text="$0.00", font=("Segoe UI", 20, "bold"), text_color=COLOR_NARANJA)
+        self.lbl_cambio.pack(pady=(0, 3))
 
-        self.btn_cobrar = ctk.CTkButton(self.frame_cobro, text="[F12] COBRAR VENTA", command=self.cobrar_venta, height=55, corner_radius=7, font=("Segoe UI", 12, "bold"), fg_color=COLOR_VERDE, hover_color=COLOR_VERDE_HOVER, text_color="#FFFFFF")
-        self.btn_cobrar.grid(row=1, column=3, sticky="ew", padx=(6, 10), pady=7)
+        # sticky="nsew" (en vez de "ew") hace que el botón se estire al alto real de la fila,
+        # para igualar la altura de las tarjetas Total/Efectivo/Cambio en vez de usar un alto fijo.
+        self.btn_cobrar = ctk.CTkButton(self.frame_cobro, text="[F12] COBRAR VENTA", command=self.cobrar_venta, corner_radius=10, border_width=1, border_color="#1B6849", font=("Segoe UI", 13, "bold"), fg_color=COLOR_VERDE, hover_color=COLOR_VERDE_HOVER, text_color="#FFFFFF")
+        self.btn_cobrar.grid(row=1, column=3, sticky="nsew", padx=(6, 12), pady=(5, 8))
 
     def modal_movimiento_stock(self, tipo):
         ventana = ctk.CTkToplevel(self)
@@ -255,13 +372,13 @@ class VentanaPOS(ctk.CTk):
         self.frame_productos_modulo.grid_columnconfigure(1, weight=7)
         self.frame_productos_modulo.grid_rowconfigure(0, weight=1)
 
-        self.frame_form_prod = ctk.CTkScrollableFrame(self.frame_productos_modulo, fg_color=COLOR_PANEL, corner_radius=4)
+        self.frame_form_prod = ctk.CTkScrollableFrame(self.frame_productos_modulo, fg_color=COLOR_PANEL, corner_radius=12, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_form_prod.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
-        ctk.CTkLabel(self.frame_form_prod, text="Datos del Producto", font=("Segoe UI", 13, "bold"), text_color=COLOR_TEXTO).pack(anchor="w", padx=10, pady=(15, 10))
+        ctk.CTkLabel(self.frame_form_prod, text="Datos del Producto", font=("Segoe UI", 17, "bold"), text_color=COLOR_TEXTO).pack(anchor="w", padx=10, pady=(15, 10))
 
         def crear_campo(padre, titulo, placeholder):
-            ctk.CTkLabel(padre, text=titulo, font=("Segoe UI", 10, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(anchor="w", padx=10, pady=(8, 2))
-            entrada = ctk.CTkEntry(padre, placeholder_text=placeholder, font=("Segoe UI", 14), height=40, corner_radius=8, fg_color=COLOR_PANEL_SECUNDARIO, border_color=COLOR_BORDE)
+            ctk.CTkLabel(padre, text=titulo, font=("Segoe UI", 12, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(anchor="w", padx=10, pady=(8, 2))
+            entrada = ctk.CTkEntry(padre, placeholder_text=placeholder, font=("Segoe UI", 16), height=44, corner_radius=10, fg_color=COLOR_PANEL_SECUNDARIO, border_color=COLOR_BORDE)
             entrada.pack(fill="x", padx=10, pady=(0, 5))
             return entrada
 
@@ -271,19 +388,19 @@ class VentanaPOS(ctk.CTk):
         self.ent_prod_pventa = crear_campo(self.frame_form_prod, "PRECIO DE VENTA ($)", "0.00")
         self.ent_prod_stock = crear_campo(self.frame_form_prod, "STOCK INICIAL", "0")
 
-        self.btn_guardar_prod = ctk.CTkButton(self.frame_form_prod, text="Guardar Producto", command=self.guardar_nuevo_producto, height=45, corner_radius=8, font=("Segoe UI", 14, "bold"), fg_color=COLOR_AZUL, hover_color=COLOR_AZUL_HOVER)
+        self.btn_guardar_prod = ctk.CTkButton(self.frame_form_prod, text="Guardar Producto", command=self.guardar_nuevo_producto, height=46, corner_radius=10, font=("Segoe UI", 17, "bold"), fg_color=COLOR_AZUL, hover_color=COLOR_AZUL_HOVER)
         self.btn_guardar_prod.pack(fill="x", padx=10, pady=(25, 10))
-        self.btn_limpiar_prod = ctk.CTkButton(self.frame_form_prod, text="Limpiar Campos", command=self.limpiar_formulario_producto, height=38, corner_radius=8, font=("Segoe UI", 10), fg_color="transparent", border_width=1, text_color=COLOR_TEXTO_SECUNDARIO, hover_color=COLOR_PANEL_SECUNDARIO)
+        self.btn_limpiar_prod = ctk.CTkButton(self.frame_form_prod, text="Limpiar Campos", command=self.limpiar_formulario_producto, height=36, corner_radius=10, font=("Segoe UI", 13), fg_color="transparent", border_width=1, text_color=COLOR_TEXTO_SECUNDARIO, hover_color=COLOR_PANEL_SECUNDARIO)
         self.btn_limpiar_prod.pack(fill="x", padx=10, pady=(0, 15))
 
-        self.frame_tabla_prod = ctk.CTkFrame(self.frame_productos_modulo, fg_color=COLOR_PANEL, corner_radius=4)
+        self.frame_tabla_prod = ctk.CTkFrame(self.frame_productos_modulo, fg_color=COLOR_PANEL, corner_radius=12, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_tabla_prod.grid(row=0, column=1, sticky="nsew")
         self.frame_tabla_prod.grid_rowconfigure(1, weight=1)
         self.frame_tabla_prod.grid_columnconfigure(0, weight=1)
 
         self.frame_busqueda_prod = ctk.CTkFrame(self.frame_tabla_prod, fg_color="transparent")
         self.frame_busqueda_prod.grid(row=0, column=0, sticky="ew", padx=20, pady=(20, 10))
-        self.ent_buscar_inv = ctk.CTkEntry(self.frame_busqueda_prod, placeholder_text="Buscar producto por nombre o código...", font=("Segoe UI", 14), height=40, corner_radius=8, fg_color=COLOR_PANEL_SECUNDARIO, border_color=COLOR_BORDE)
+        self.ent_buscar_inv = ctk.CTkEntry(self.frame_busqueda_prod, placeholder_text="Buscar producto por nombre o código...", font=("Segoe UI", 16), height=44, corner_radius=10, fg_color=COLOR_PANEL_SECUNDARIO, border_color=COLOR_BORDE)
         self.ent_buscar_inv.pack(fill="x")
         self.ent_buscar_inv.bind("<KeyRelease>", lambda e: self.cargar_tabla_inventario(self.ent_buscar_inv.get().strip()))
 
@@ -294,16 +411,16 @@ class VentanaPOS(ctk.CTk):
 
         self.tabla_inv = ttk.Treeview(self.frame_tree_prod, columns=("codigo", "nombre", "pcompra", "pventa", "stock"), show="headings")
         self.tabla_inv.heading("codigo", text="CÓDIGO"); self.tabla_inv.heading("nombre", text="NOMBRE DEL PRODUCTO"); self.tabla_inv.heading("pcompra", text="P. COMPRA"); self.tabla_inv.heading("pventa", text="P. VENTA"); self.tabla_inv.heading("stock", text="STOCK")
-        self.tabla_inv.column("codigo", width=100, minwidth=80); self.tabla_inv.column("nombre", width=250, minwidth=150); self.tabla_inv.column("pcompra", width=90, anchor="e"); self.tabla_inv.column("pventa", width=90, anchor="e"); self.tabla_inv.column("stock", width=70, anchor="center")
+        self.tabla_inv.column("codigo", width=110, minwidth=95); self.tabla_inv.column("nombre", width=250, minwidth=150); self.tabla_inv.column("pcompra", width=115, anchor="e"); self.tabla_inv.column("pventa", width=115, anchor="e"); self.tabla_inv.column("stock", width=85, anchor="center")
         scroll_inv = ttk.Scrollbar(self.frame_tree_prod, orient="vertical", command=self.tabla_inv.yview)
         self.tabla_inv.configure(yscrollcommand=scroll_inv.set)
         self.tabla_inv.grid(row=0, column=0, sticky="nsew"); scroll_inv.grid(row=0, column=1, sticky="ns")
 
         self.frame_botones_inv = ctk.CTkFrame(self.frame_tabla_prod, fg_color="transparent")
-        self.frame_botones_inv.grid(row=2, column=0, sticky="e", padx=20, pady=(0, 20))
-        self.btn_editar_prod = ctk.CTkButton(self.frame_botones_inv, text="Editar Seleccionado", command=self.cargar_producto_para_editar, height=38, corner_radius=7, font=("Segoe UI", 10, "bold"), fg_color=COLOR_PANEL_SECUNDARIO, hover_color="#465A76")
-        self.btn_editar_prod.pack(side="left", padx=(0, 10))
-        self.btn_eliminar_prod = ctk.CTkButton(self.frame_botones_inv, text="Eliminar Seleccionado", command=self.eliminar_producto_inventario, height=38, corner_radius=7, font=("Segoe UI", 10, "bold"), fg_color="#512C35", hover_color="#713541")
+        self.frame_botones_inv.grid(row=2, column=0, sticky="e", padx=20, pady=(4, 20))
+        self.btn_editar_prod = ctk.CTkButton(self.frame_botones_inv, text="Editar Seleccionado", command=self.cargar_producto_para_editar, height=38, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color=COLOR_ACCION_SECUNDARIA, hover_color=COLOR_ACCION_HOVER)
+        self.btn_editar_prod.pack(side="left", padx=(0, 12))
+        self.btn_eliminar_prod = ctk.CTkButton(self.frame_botones_inv, text="Eliminar Seleccionado", command=self.eliminar_producto_inventario, height=38, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color="#C2414D", hover_color="#A5313C")
         self.btn_eliminar_prod.pack(side="left")
         self.cargar_tabla_inventario()
 
@@ -320,10 +437,10 @@ class VentanaPOS(ctk.CTk):
         self.frame_kpis_inv.grid_columnconfigure((0, 1, 2), weight=1)
 
         def crear_tarjeta_kpi(padre, col, titulo, color_valor):
-            frame = ctk.CTkFrame(padre, fg_color=COLOR_PANEL, corner_radius=4)
+            frame = ctk.CTkFrame(padre, fg_color=COLOR_PANEL, corner_radius=12, border_width=1, border_color=COLOR_BORDE_SUAVE)
             frame.grid(row=0, column=col, sticky="ew", padx=6 if col == 1 else 0)
-            ctk.CTkLabel(frame, text=titulo, font=("Segoe UI", 10, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(14, 2))
-            lbl_val = ctk.CTkLabel(frame, text="0", font=("Segoe UI", 21, "bold"), text_color=color_valor)
+            ctk.CTkLabel(frame, text=titulo, font=("Segoe UI", 12, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(14, 2))
+            lbl_val = ctk.CTkLabel(frame, text="0", font=("Segoe UI", 27, "bold"), text_color=color_valor)
             lbl_val.pack(pady=(0, 14))
             return lbl_val
 
@@ -331,7 +448,7 @@ class VentanaPOS(ctk.CTk):
         self.lbl_kpi_stock_ok = crear_tarjeta_kpi(self.frame_kpis_inv, 1, "STOCK SUFICIENTE", COLOR_VERDE)
         self.lbl_kpi_stock_bajo = crear_tarjeta_kpi(self.frame_kpis_inv, 2, "STOCK BAJO / AGOTADO (≤ 5)", COLOR_ROJO)
 
-        self.frame_panel_inv = ctk.CTkFrame(self.frame_inventario_modulo, fg_color=COLOR_PANEL, corner_radius=4)
+        self.frame_panel_inv = ctk.CTkFrame(self.frame_inventario_modulo, fg_color=COLOR_PANEL, corner_radius=12, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_panel_inv.grid(row=1, column=0, sticky="nsew")
         self.frame_panel_inv.grid_rowconfigure(1, weight=1)
         self.frame_panel_inv.grid_columnconfigure(0, weight=1)
@@ -340,10 +457,10 @@ class VentanaPOS(ctk.CTk):
         self.frame_top_inv_ctrl.grid(row=0, column=0, sticky="ew", padx=20, pady=(18, 10))
         self.frame_top_inv_ctrl.grid_columnconfigure(0, weight=1)
 
-        self.ent_buscar_ctrl_inv = ctk.CTkEntry(self.frame_top_inv_ctrl, placeholder_text="Filtrar inventario por nombre o código...", font=("Segoe UI", 14), height=40, corner_radius=8, fg_color=COLOR_PANEL_SECUNDARIO, border_color=COLOR_BORDE)
+        self.ent_buscar_ctrl_inv = ctk.CTkEntry(self.frame_top_inv_ctrl, placeholder_text="Filtrar inventario por nombre o código...", font=("Segoe UI", 16), height=44, corner_radius=10, fg_color=COLOR_PANEL_SECUNDARIO, border_color=COLOR_BORDE)
         self.ent_buscar_ctrl_inv.grid(row=0, column=0, sticky="ew", padx=(0, 15))
 
-        self.btn_ajustar_stock = ctk.CTkButton(self.frame_top_inv_ctrl, text="+/- Entrada / Salida Manual", command=self.modal_ajustar_stock, height=40, corner_radius=8, font=("Segoe UI", 10, "bold"), fg_color=COLOR_AZUL, hover_color=COLOR_AZUL_HOVER)
+        self.btn_ajustar_stock = ctk.CTkButton(self.frame_top_inv_ctrl, text="+/- Entrada / Salida Manual", command=self.modal_ajustar_stock, height=40, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color=COLOR_AZUL, hover_color=COLOR_AZUL_HOVER)
         self.btn_ajustar_stock.grid(row=0, column=1)
 
         self.frame_tree_ctrl = ctk.CTkFrame(self.frame_panel_inv, fg_color="transparent")
@@ -450,10 +567,10 @@ class VentanaPOS(ctk.CTk):
         self.frame_kpis_corte.grid_columnconfigure((0, 1, 2), weight=1)
 
         def crear_tarjeta_corte(padre, col, titulo, color_valor):
-            frame = ctk.CTkFrame(padre, fg_color=COLOR_PANEL, corner_radius=4)
+            frame = ctk.CTkFrame(padre, fg_color=COLOR_PANEL, corner_radius=12, border_width=1, border_color=COLOR_BORDE_SUAVE)
             frame.grid(row=0, column=col, sticky="ew", padx=6 if col == 1 else 0)
-            ctk.CTkLabel(frame, text=titulo, font=("Segoe UI", 10, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(14, 2))
-            lbl_val = ctk.CTkLabel(frame, text="$0.00", font=("Segoe UI", 21, "bold"), text_color=color_valor)
+            ctk.CTkLabel(frame, text=titulo, font=("Segoe UI", 12, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(pady=(14, 2))
+            lbl_val = ctk.CTkLabel(frame, text="$0.00", font=("Segoe UI", 27, "bold"), text_color=color_valor)
             lbl_val.pack(pady=(0, 14))
             return lbl_val
 
@@ -461,7 +578,8 @@ class VentanaPOS(ctk.CTk):
         self.lbl_kpi_num_ventas = crear_tarjeta_corte(self.frame_kpis_corte, 1, "TICKETS COBRADOS", COLOR_AZUL)
         self.lbl_kpi_ticket_prom = crear_tarjeta_corte(self.frame_kpis_corte, 2, "TICKET PROMEDIO", COLOR_NARANJA)
 
-        self.frame_panel_corte = ctk.CTkFrame(self.frame_corte_modulo, fg_color=COLOR_PANEL, corner_radius=4)
+
+        self.frame_panel_corte = ctk.CTkFrame(self.frame_corte_modulo, fg_color=COLOR_PANEL, corner_radius=12, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_panel_corte.grid(row=1, column=0, sticky="nsew")
         self.frame_panel_corte.grid_rowconfigure(1, weight=1)
         self.frame_panel_corte.grid_columnconfigure(0, weight=1)
@@ -470,8 +588,8 @@ class VentanaPOS(ctk.CTk):
         self.frame_top_corte.grid(row=0, column=0, sticky="ew", padx=20, pady=(18, 10))
         self.frame_top_corte.grid_columnconfigure(0, weight=1)
 
-        ctk.CTkLabel(self.frame_top_corte, text="Historial de Ventas Registradas", font=("Segoe UI", 12, "bold"), text_color=COLOR_TEXTO).grid(row=0, column=0, sticky="w")
-        self.btn_generar_corte = ctk.CTkButton(self.frame_top_corte, text="Realizar Arqueo / Corte de Caja", command=self.realizar_corte_caja, height=40, corner_radius=8, font=("Segoe UI", 10, "bold"), fg_color=COLOR_VERDE, hover_color=COLOR_VERDE_HOVER)
+        ctk.CTkLabel(self.frame_top_corte, text="Historial de Ventas Registradas", font=("Segoe UI", 16, "bold"), text_color=COLOR_TEXTO).grid(row=0, column=0, sticky="w")
+        self.btn_generar_corte = ctk.CTkButton(self.frame_top_corte, text="Realizar Arqueo / Corte de Caja", command=self.realizar_corte_caja, height=40, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color=COLOR_VERDE, hover_color=COLOR_VERDE_HOVER)
         self.btn_generar_corte.grid(row=0, column=1, sticky="e")
 
         self.frame_tree_corte = ctk.CTkFrame(self.frame_panel_corte, fg_color="transparent")
@@ -652,19 +770,49 @@ class VentanaPOS(ctk.CTk):
         })
         self.actualizar_tabla_y_totales()
 
+    # ------------------------------------------------------------------
+    # Sincronización de las 4 mini-tablas del ticket (Código/Centro/Importe/Existencia)
+    # ------------------------------------------------------------------
+    def _desplazar_tablas_ticket(self, *args):
+        for tv in self._tablas_ticket:
+            tv.yview(*args)
+
+    def _rueda_tablas_ticket(self, event):
+        pasos = -1 if event.delta > 0 else 1
+        for tv in self._tablas_ticket:
+            tv.yview_scroll(pasos, "units")
+        return "break"
+
+    def _sincronizar_seleccion_ticket(self, origen):
+        if self._sync_seleccion_ticket:
+            return
+        self._sync_seleccion_ticket = True
+        try:
+            seleccion = origen.selection()
+            for tv in self._tablas_ticket:
+                if tv is not origen:
+                    tv.selection_set(seleccion)
+        finally:
+            self._sync_seleccion_ticket = False
+
     def actualizar_tabla_y_totales(self):
-        for fila in self.tabla.get_children(): self.tabla.delete(fila)
+        for tv in self._tablas_ticket:
+            for fila in tv.get_children():
+                tv.delete(fila)
         total = Decimal("0.00")
         cantidad_productos = 0
         for indice, item in enumerate(self.lineas_ticket):
             etiqueta = "fila_par" if indice % 2 == 0 else "fila_impar"
-            self.tabla.insert("", "end", tags=(etiqueta,), values=(
-                item["codigo"], item["nombre"], f"${item['precio']:.2f}",
-                item["cantidad"], f"${item['importe']:.2f}", item.get("stock", "-")
+            iid = str(indice)
+            self.tabla_codigo.insert("", "end", iid=iid, tags=(etiqueta,), values=(item["codigo"],))
+            self.tabla_centro.insert("", "end", iid=iid, tags=(etiqueta,), values=(
+                item["nombre"], f"${item['precio']:.2f}", item["cantidad"]
             ))
+            self.tabla_importe.insert("", "end", iid=iid, tags=(etiqueta,), values=(f"${item['importe']:.2f}",))
+            self.tabla_existencia.insert("", "end", iid=iid, tags=(etiqueta,), values=(item.get("stock", "-"),))
             total += item["importe"]
             cantidad_productos += item["cantidad"]
-            
+
         self.lbl_total.configure(text=f"${total:.2f}")
         self.lbl_cant_articulos.configure(text=f"{cantidad_productos} productos")
         self.calcular_cambio_en_vivo()
@@ -716,6 +864,7 @@ class VentanaPOS(ctk.CTk):
                 self.actualizar_tabla_y_totales()
                 ventana.destroy()
                 self.entrada_codigo.focus_set()
+
             except ValueError:
                 messagebox.showerror("Error", "Ingresa un monto válido mayor a 0.")
 
@@ -723,22 +872,38 @@ class VentanaPOS(ctk.CTk):
         ent_precio.focus_set(); ventana.bind("<Return>", agregar_varios)
 
     def cobrar_venta(self, event=None):
-        if not self.lineas_ticket: return messagebox.showwarning("Vacio", "No hay productos.")
+        if not self.lineas_ticket: 
+            return messagebox.showwarning("Vacio", "No hay productos.")
+        
         total_a_pagar = sum((item["importe"] for item in self.lineas_ticket), Decimal("0.00"))
+
         try:
             efectivo = centavos(self.entrada_efectivo.get().replace("$", "").replace(",", "").strip() or 0)
-        except ValueError: return messagebox.showerror("Error", "Efectivo inválido.")
-        if efectivo < total_a_pagar: return messagebox.showerror("Insuficiente", "Efectivo menor al total.")
+        except ValueError: 
+            return messagebox.showerror("Error", "Efectivo inválido.")
+        
+        if efectivo < total_a_pagar: 
+            return messagebox.showerror("Insuficiente", "Efectivo menor al total.")
+        
         self.modal_confirmacion_cobro(total_a_pagar, efectivo, efectivo - total_a_pagar)
 
     def modal_confirmacion_cobro(self, total, efectivo, cambio):
         ventana = ctk.CTkToplevel(self)
-        ventana.title("Confirmar Cobro"); self.update_idletasks()
+        ventana.title("Confirmar Cobro"); 
+        self.update_idletasks()
         ventana.geometry(f"450x300+{self.winfo_x() + (self.winfo_width()//2) - 225}+{self.winfo_y() + (self.winfo_height()//2) - 150}")
-        ventana.configure(fg_color=COLOR_FONDO); ventana.transient(self); ventana.grab_set(); ventana.focus_force()
+        ventana.configure(fg_color=COLOR_FONDO); 
+        ventana.transient(self); 
+        ventana.grab_set(); 
+        ventana.focus_force()
 
-        def cobrar_con_ticket(e=None): self.finalizar_venta_real(total, efectivo, cambio, True, ventana); return "break"
-        def cobrar_sin_ticket(e=None): self.finalizar_venta_real(total, efectivo, cambio, False, ventana); return "break"
+        def cobrar_con_ticket(e=None): 
+            self.finalizar_venta_real(total, efectivo, cambio, True, ventana); 
+            return "break"
+
+        def cobrar_sin_ticket(e=None): 
+            self.finalizar_venta_real(total, efectivo, cambio, False, ventana); 
+            return "break"
 
         ctk.CTkLabel(ventana, text="Confirmación de Venta", font=("Segoe UI", 18, "bold"), text_color=COLOR_TEXTO).pack(pady=(20, 10))
         fr = ctk.CTkFrame(ventana, fg_color=COLOR_PANEL_SECUNDARIO, corner_radius=4); fr.pack(fill="x", padx=20, pady=10)
@@ -753,45 +918,81 @@ class VentanaPOS(ctk.CTk):
         ventana.bind("<F1>", cobrar_con_ticket); ventana.bind("<F2>", cobrar_sin_ticket); ventana.bind("<Escape>", lambda e: ventana.destroy())
 
     def finalizar_venta_real(self, total, efectivo, cambio, con_ticket, ventana):
-        ticket_id = procesar_venta(self.lineas_ticket, float(total), float(efectivo), float(cambio))
-        ct, fecha = list(self.lineas_ticket), datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        self.lineas_ticket.clear(); self.entrada_efectivo.delete(0, 'end'); self.actualizar_tabla_y_totales(); ventana.destroy()
-        if con_ticket: self.generar_ticket_impresion(ticket_id, fecha, ct, total, efectivo, cambio)
-        else: messagebox.showinfo("Éxito", f"Venta: #{ticket_id}\nCambio: ${cambio:.2f}")
+        try:
+            venta = procesar_venta(self.lineas_ticket, efectivo)
+            ticket_id = venta["id_venta"]
+            fecha = venta["fecha"]
+            ct = venta["productos"]
+            total = venta["total"]
+            efectivo = venta["efectivo"]
+            cambio = venta["cambio"]
+
+            self.lineas_ticket.clear()
+            self.entrada_efectivo.delete(0, 'end')
+            self.actualizar_tabla_y_totales()
+            ventana.destroy()
+
+            if con_ticket:
+                self.generar_ticket_impresion(ticket_id, fecha, ct, total, efectivo, cambio)
+            else:
+                messagebox.showinfo("Éxito", f"Venta: #{ticket_id}\nCambio: ${cambio:.2f}")
+
+        except (ValueError, OSError) as error:
+            messagebox.showerror("Error al cobrar", str(error))
+    
 
     def generar_ticket_impresion(self, ticket_id, fecha, carrito, total, efectivo, cambio):
         vt = ctk.CTkToplevel(self)
         vt.title(f"Ticket #{ticket_id}"); vt.geometry("380x600"); vt.configure(fg_color="#FFFFFF"); vt.transient(self)
         txt = f"============= POS ABARROTES =============\nTicket: #{ticket_id}\nFecha:  {fecha}\n---------------------------------------\nCANT DESCRIPCION      PRECIO   IMPORTE \n---------------------------------------\n"
+
         for i in carrito:
             txt += f"{str(i['cantidad']).ljust(4)}{str(i['nombre'])[:15].ljust(16)}{f'${i["precio"]:.2f}'.rjust(8)}{f'${i["importe"]:.2f}'.rjust(9)}\n"
+
         txt += f"---------------------------------------\nTOTAL:                     ${total:8.2f}\nEFECTIVO:                  ${efectivo:8.2f}\nCAMBIO:                    ${cambio:8.2f}\n=======================================\n        ¡GRACIAS POR SU COMPRA!        \n"
         tb = ctk.CTkTextbox(vt, font=("Consolas", 13), fg_color="#F0F0F0", text_color="#000000"); tb.pack(fill="both", expand=True, padx=10, pady=10); tb.insert("1.0", txt); tb.configure(state="disabled")
 
     def borrar_articulo_seleccionado(self, event=None):
-        sel = self.tabla.selection()
-        if not sel: return
-        cdg = str(self.tabla.item(sel[0])["values"][0])
+        sel = self.tabla_codigo.selection()
+
+        if not sel:
+            return
+
+        cdg = str(self.tabla_codigo.item(sel[0])["values"][0])
         self.lineas_ticket = [p for p in self.lineas_ticket if str(p["codigo"]) != cdg]
         self.actualizar_tabla_y_totales()
 
     def cambiar_cantidad_seleccionada(self, event=None):
-        sel = self.tabla.selection()
-        if not sel: return messagebox.showinfo("Selección", "Selecciona un producto.")
-        cdg = str(self.tabla.item(sel[0])["values"][0])
+        sel = self.tabla_codigo.selection()
+
+        if not sel:
+            return messagebox.showinfo("Selección", "Selecciona un producto.")
+
+        cdg = str(self.tabla_codigo.item(sel[0])["values"][0])
         val = ctk.CTkInputDialog(text="Nueva cantidad:", title="Modificar").get_input()
-        if not val: return
+
+        if not val: 
+            return
+        
         try:
             nc = int(val)
-            if nc <= 0: return messagebox.showerror("Error", "Debe ser mayor a 0.")
+
+            if nc <= 0: 
+                return messagebox.showerror("Error", "Debe ser mayor a 0.")
+            
             prod = buscar_por_codigo(cdg)
-            if prod and nc > prod["stock"] and cdg != "VARIOS": return messagebox.showwarning("Stock", f"Insuficiente. Disp: {prod['stock']}")
+
+            if prod and nc > prod["stock"] and cdg != "VARIOS": 
+                return messagebox.showwarning("Stock", f"Insuficiente. Disp: {prod['stock']}")
+            
             for item in self.lineas_ticket:
                 if str(item["codigo"]) == cdg:
                     item["cantidad"], item["importe"] = nc, item["precio"] * nc
                     break
             self.actualizar_tabla_y_totales()
-        except ValueError: messagebox.showerror("Error", "Número inválido.")
+
+        except ValueError: 
+            messagebox.showerror("Error", "Número inválido.")
 
     def buscar_articulo_modal(self, event=None):
         v = ctk.CTkToplevel(self)
@@ -800,18 +1001,27 @@ class VentanaPOS(ctk.CTk):
         ent = ctk.CTkEntry(v, placeholder_text="Escribe nombre o código...", font=("Segoe UI", 10), height=42); ent.pack(fill="x", padx=20, pady=12)
         fr = ctk.CTkFrame(v, fg_color=COLOR_PANEL); fr.pack(fill="both", expand=True, padx=20, pady=(0,20))
         tb = ttk.Treeview(fr, columns=("codigo", "nombre", "precio", "stock"), show="headings")
+
         for col, txt, w in [("codigo", "CÓDIGO", 100), ("nombre", "PRODUCTO", 230), ("precio", "PRECIO", 100), ("stock", "STOCK", 80)]:
             tb.heading(col, text=txt); tb.column(col, width=w, anchor="e" if col=="precio" else "w" if col=="nombre" else "center")
+
         tb.pack(fill="both", expand=True, padx=10, pady=10)
         prods = obtener_todos_los_productos()
+
         def cargar(f=""):
-            for row in tb.get_children(): tb.delete(row)
+            for row in tb.get_children(): 
+                tb.delete(row)
+
             for p in prods:
                 if f.lower() in str(p["nombre"]).lower() or f.lower() in str(p["codigo"]).lower():
                     tb.insert("", "end", values=(p["codigo"], p["nombre"], f"${float(p['precio_venta']):.2f}", p["stock"]))
+
         cargar(); ent.bind("<KeyRelease>", lambda e: cargar(ent.get().strip()))
+
         def sel(e=None):
-            if not tb.selection(): return
+            if not tb.selection(): 
+                return
+            
             cdg = str(tb.item(tb.selection()[0])["values"][0])
             v.destroy(); self.entrada_codigo.delete(0, "end"); self.entrada_codigo.insert(0, cdg); self.escaneo_codigo()
         tb.bind("<Double-1>", sel); v.bind("<Return>", sel); ent.focus_set()
