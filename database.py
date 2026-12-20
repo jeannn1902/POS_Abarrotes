@@ -6,18 +6,27 @@
 
 import os
 import sqlite3
+from contextlib import contextmanager
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "pos_abarrotes.db")
 
 
+@contextmanager
 def conectar():
-    """Abre una conexión a SQLite con claves foráneas y acceso por nombre."""
+    """Abre, confirma o revierte y cierra automáticamente la conexión de SQLite."""
     conexion = sqlite3.connect(DB_PATH)
     conexion.row_factory = sqlite3.Row
     conexion.execute("PRAGMA foreign_keys = ON")
-    return conexion
+    try:
+        yield conexion
+        conexion.commit()
+    except Exception:
+        conexion.rollback()
+        raise
+    finally:
+        conexion.close()
 
 
 def a_centavos(valor):

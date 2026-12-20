@@ -1,21 +1,18 @@
 """
-Módulo: pruebas_pos.xp
+Módulo: pruebas_pos.py
 Descripción: Pruebas unitarias automáticas de la lógica de negocio del POS.
 Ejecución: python pruebas_pos.py
 Autor: Jeancarlo Pérez Pérez
 """
-
 import os
 from decimal import Decimal
 
-import logica_pos
+import database
 from logica_pos import (
     actualizar_stock,
     agregar_producto,
     buscar_por_codigo,
     eliminar_producto,
-    guardar_inventario,
-    guardar_ventas,
     procesar_venta,
 )
 
@@ -23,9 +20,14 @@ from logica_pos import (
 pruebas_pasadas = 0
 pruebas_fallidas = 0
 
-# Archivos independientes de las pruebas (no tocan los JSON reales)
-logica_pos.ARCHIVO_INVENTARIO = "pruebas_inventario.json"
-logica_pos.ARCHIVO_VENTAS = "pruebas_ventas.json"
+# Base de datos independiente para no tocar pos_abarrotes.db
+database.DB_PATH = os.path.join(database.BASE_DIR, "pruebas_pos.db")
+
+
+def reiniciar_bd():
+    if os.path.exists(database.DB_PATH):
+        os.remove(database.DB_PATH)
+    database.inicializar_bd()
 
 
 def verificar(descripcion, condicion):
@@ -65,8 +67,7 @@ print("PRUEBAS POS_ABARROTES - LÓGICA DE NEGOCIO".center(75))
 print("=" * 75)
 
 try:
-    guardar_inventario([])
-    guardar_ventas([])
+    reiniciar_bd()
 
     # ========== [ MÓDULO: Registro de Productos ] ==========
     print("\n[ Módulo: Registro de Productos ]")
@@ -85,12 +86,11 @@ try:
     # ========== [ MÓDULO: Eliminación ] ==========
     print("\n[ Módulo: Eliminación ]")
     verificar("Eliminar producto existente", eliminar_producto("75010001") is True and buscar_por_codigo("75010001") is None)
-    verificar_error("Error al eliminar inexistete", lambda: eliminar_producto("999999999"), "no existe")
+    verificar_error("Error al eliminar inexistente", lambda: eliminar_producto("999999999"), "no existe")
 
     # ========== [ MÓDULO: Procesamiento de Ventas ] ==========
     print("\n[ Módulo: Procesamiento de Ventas ]")
-    guardar_inventario([])
-    guardar_ventas([])
+    reiniciar_bd()
     agregar_producto("111", "Coca Cola", 15.0, 20.0, 10)
     agregar_producto("222", "Gansito", 15.0, 22.0, 5)
     agregar_producto("333", "Mazapán", 5.0, 8.0, 2)
@@ -99,7 +99,7 @@ try:
     verificar(
         "Venta exitosa, precio real y cambio",
         ticket["total"] == Decimal("40.00")
-        and ticket["cambio"] == Decimal("10.0")
+        and ticket["cambio"] == Decimal("10.00")
         and buscar_por_codigo("111")["stock"] == 8,
     )
 
@@ -126,10 +126,8 @@ try:
     )
 
 finally:
-    # ========== LIMPIEZA DE ARCHIVOS TEMPORALES ==========
-    for ruta in (logica_pos.ARCHIVO_INVENTARIO, logica_pos.ARCHIVO_VENTAS):
-        if os.path.exists(ruta):
-            os.remove(ruta)
+    if os.path.exists(database.DB_PATH):
+        os.remove(database.DB_PATH)
 
 
 # ========== RESUMEN FINAL ==========
@@ -139,7 +137,7 @@ print()
 print("=" * 75)
 print("RESUMEN DE RESULTADOS".center(75))
 print("=" * 75)
-print(f"  Prueba realizadas: {total_pruebas}")
+print(f"  Pruebas realizadas: {total_pruebas}")
 print(f"  Pruebas aprobadas: {pruebas_pasadas}")
 print(f"  Pruebas fallidas: {pruebas_fallidas}")
 
