@@ -168,7 +168,7 @@ def procesar_venta(items_venta, efectivo=0.0):
     evitando descuentos parciales si algún producto no tiene stock suficiente.
     """
     if not items_venta:
-        raise ValueError("No hay items de venta")
+        raise ValueError("El carrito está vacío.")
 
     inventario = cargar_inventario()
     por_codigo = {str(p.get("codigo")): p for p in inventario}
@@ -183,20 +183,25 @@ def procesar_venta(items_venta, efectivo=0.0):
         if cantidad <= 0:
             raise ValueError("La cantidad de items es menor a 0")
 
-        precio = centavos(item.get("precio", item.get("precio_venta", 0)))
-        if precio < 0:
-            raise ValueError("El precio no puede ser negativo.")
-        total += centavos(precio * cantidad)
-
         if codigo == "VARIOS":
-            continue
+            precio = centavos(item.get("precio", item.get("precio_venta", 0)))
+            if precio <= 0:
+                raise ValueError("El precio no puede ser menor o igual a cero.")
+        else:
+            producto = por_codigo.get(codigo)
+            if producto is None:
+                raise ValueError(f"El producto con código '{codigo}' ya no existe.")
 
-        cantidades[codigo] = cantidades.get(codigo, 0) + cantidad
+            precio = centavos(producto.get("precio_venta", 0))
+            cantidades[codigo] = cantidades.get(codigo, 0) + cantidad
+        
+        total += centavos(precio * cantidad)
 
     for codigo, cantidad in cantidades.items():
         producto = por_codigo.get(codigo)
         if producto is None:
             raise ValueError(f"El producto con código '{codigo}' ya no existe.")
+        
         if cantidad <= 0 or int(producto.get("stock", 0)) < cantidad:
             raise ValueError(
                 f"Stock insuficiente para '{producto.get('nombre', codigo)}'. "
@@ -218,9 +223,9 @@ def procesar_venta(items_venta, efectivo=0.0):
     nueva_venta = {
         "id_venta": id_venta,
         "fecha": ahora.strftime("%Y-%m-%d %H:%M:%S"),
-        "total": float(total),
-        "efectivo": float(pago),
-        "cambio": float(vuelto),
+        "total": total,
+        "efectivo": pago,
+        "cambio": vuelto,
         "productos": [dict(item) for item in items_venta]
     }
 

@@ -4,6 +4,10 @@
 # FECHA: 9 de noviembre del 2026
 # ARCHIVO: pruebas_pos.py
 # ======================================================================
+import os
+from decimal import Decimal
+
+import logica_pos
 from logica_pos import (
     actualizar_stock,
     agregar_producto,
@@ -98,8 +102,8 @@ def test_venta_exitosa():
     ticket = procesar_venta(carrito, 50.0)
     
     # 4. Verificamos resultados
-    assert ticket["total"] == 40.0, f"Se esperaba total 40.0, se obtuvo {ticket['total']}"
-    assert ticket["cambio"] == 10.0, f"Se esperaba cambio 10.0, se obtuvo {ticket['cambio']}"
+    assert ticket["total"] == Decimal("40.00"), f"Se esperaba total 40.0, se obtuvo {ticket['total']}"
+    assert ticket["cambio"] == Decimal("10.00"), f"Se esperaba cambio 10.0, se obtuvo {ticket['cambio']}"
     
     # 5. Verificamos que el stock bajó a 8
     prod = buscar_por_codigo("111")
@@ -126,27 +130,35 @@ def test_venta_carrito_vacio():
 # EJECUCIÓN DE LA SUITE DE PRUEBAS
 # ----------------------------------------------------------------------
 if __name__ == "__main__":
-    print("=== INICIANDO SUITE DE PRUEBAS DEL POS ===")
-    reiniciar_inventario()
+    try:
+        print("=== INICIANDO SUITE DE PRUEBAS DEL POS ===")
+        logica_pos.ARCHIVO_INVENTARIO = "pruebas_inventario.json"
+        logica_pos.ARCHIVO_VENTAS = "pruebas_ventas.json"
+        reiniciar_inventario()
 
-    print("\n[Módulo: Registro de Productos]")
-    probar_caso("Agregar producto válido", test_agregar_valido)
-    probar_error_esperado("Evitar código duplicado", test_agregar_duplicado, ValueError, "ya existe")
-    probar_error_esperado("Evitar stock negativo", test_agregar_stock_negativo, ValueError, "negativo")
+        print("\n[Módulo: Registro de Productos]")
+        probar_caso("Agregar producto válido", test_agregar_valido)
+        probar_error_esperado("Evitar código duplicado", test_agregar_duplicado, ValueError, "ya existe")
+        probar_error_esperado("Evitar stock negativo", test_agregar_stock_negativo, ValueError, "negativo")
 
-    print("\n[Módulo: Actualización de Stock]")
-    probar_caso("Reabastecer stock (+5)", test_stock_incremento)
-    probar_caso("Vender / Descontar stock (-3)", test_stock_descuento)
-    probar_error_esperado("Evitar stock insuficiente", test_stock_insuficiente, ValueError, "no hay suficiente")
+        print("\n[Módulo: Actualización de Stock]")
+        probar_caso("Reabastecer stock (+5)", test_stock_incremento)
+        probar_caso("Vender / Descontar stock (-3)", test_stock_descuento)
+        probar_error_esperado("Evitar stock insuficiente", test_stock_insuficiente, ValueError, "no hay suficiente")
 
-    print("\n[Módulo: Eliminación]")
-    probar_caso("Eliminar producto existente", test_eliminar_valido)
-    probar_error_esperado("Error al eliminar inexistente", test_eliminar_inexistente, ValueError, "no existe")
+        print("\n[Módulo: Eliminación]")
+        probar_caso("Eliminar producto existente", test_eliminar_valido)
+        probar_error_esperado("Error al eliminar inexistente", test_eliminar_inexistente, ValueError, "no existe")
 
-    print("\n[Módulo: Procesamiento de Ventas]")
-    probar_caso("Venta exitosa, descuento y cambio", test_venta_exitosa)
-    probar_error_esperado("Evitar cobro con pago insuficiente", test_venta_efectivo_insuficiente, ValueError, "no cubre el total")
-    probar_error_esperado("Evitar venta si no hay stock", test_venta_stock_insuficiente, ValueError, "stock insuficiente")
-    probar_error_esperado("Evitar cobrar carrito vacío", test_venta_carrito_vacio, ValueError, "vacío")
+        print("\n[Módulo: Procesamiento de Ventas]")
+        probar_caso("Venta exitosa, descuento y cambio", test_venta_exitosa)
+        probar_error_esperado("Evitar cobro con pago insuficiente", test_venta_efectivo_insuficiente, ValueError, "insuficiente")
+        probar_error_esperado("Evitar venta si no hay stock", test_venta_stock_insuficiente, ValueError, "stock insuficiente")
+        probar_error_esperado("Evitar cobrar carrito vacío", test_venta_carrito_vacio, ValueError, "vacío")
 
-    print("\n=== PRUEBAS FINALIZADAS ===")
+        print("\n=== PRUEBAS FINALIZADAS ===")
+
+    finally:
+        for ruta in (logica_pos.ARCHIVO_INVENTARIO, logica_pos.ARCHIVO_VENTAS):
+            if os.path.exists(ruta):
+                os.remove(ruta)

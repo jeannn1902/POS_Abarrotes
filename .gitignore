@@ -3,4 +3,4 @@ __pycache__/
 inventario.json
 ventas.json
 pos_abarrotes.db
-.vscode/
+respaldos/
