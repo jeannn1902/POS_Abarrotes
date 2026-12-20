@@ -126,6 +126,17 @@ class VentanaPOS(ctk.CTk):
         )
         estilo.map("Ticket.Treeview.Heading", background=[("active", "#CBDCF0")])
 
+        # --- Eliminar el borde exterior de las tablas del ticket ---
+        for nombre_estilo in (
+            "Ticket.Treeview",
+            "TicketAzul.Treeview",
+            "TicketVerde.Treeview"
+        ):
+            estilo.layout(
+                nombre_estilo,
+                [("Treeview.treearea", {"sticky": "nswe"})]
+            )
+
         # --- Estilo AZUL: mini-tabla exclusiva de la columna Código ---
         estilo.configure(
             "TicketAzul.Treeview",
@@ -166,24 +177,24 @@ class VentanaPOS(ctk.CTk):
         self.area_principal.grid_columnconfigure(0, weight=1)
         self.area_principal.grid_rowconfigure(1, weight=1)
 
-        self.header = ctk.CTkFrame(self.area_principal, fg_color=COLOR_PANEL, corner_radius=14, height=48, border_width=1, border_color=COLOR_BORDE_SUAVE)
-        self.header.grid(row=0, column=0, sticky="ew", pady=(0, 7))
+        self.header = ctk.CTkFrame(self.area_principal, fg_color=COLOR_PANEL, corner_radius=14, height=42, border_width=1, border_color=COLOR_BORDE_SUAVE)
+        self.header.grid(row=0, column=0, sticky="ew", pady=(0, 5))
         self.frame_nav_top = ctk.CTkFrame(self.header, fg_color="transparent")
-        self.frame_nav_top.pack(side="left", padx=12, pady=5)
+        self.frame_nav_top.pack(side="left", padx=12, pady=4)
 
         self.botones_nav = {}
         opciones = [("ventas", "▦  [F1] Ventas"), ("productos", "▤  [F2] Productos"), ("inventario", "▥  [F3] Inventario"), ("corte", "▧  [F4] Corte")]
         
         for modulo, texto in opciones:
             boton = ctk.CTkButton(
-                self.frame_nav_top, text=texto, height=34, width=140, corner_radius=10, font=("Segoe UI", 14, "bold"),
+                self.frame_nav_top, text=texto, height=34, width=140, corner_radius=10, font=("Segoe UI", 13, "bold"),
                 fg_color="transparent", hover_color=COLOR_PANEL_SECUNDARIO, text_color=COLOR_TEXTO_SECUNDARIO,
                 command=lambda m=modulo: self.mostrar_modulo(m)
             )
             boton.pack(side="left", padx=4)
             self.botones_nav[modulo] = boton
 
-        self.lbl_estado = ctk.CTkLabel(self.header, text="● Sistema activo local", font=("Segoe UI", 14, "bold"), text_color=COLOR_VERDE)
+        self.lbl_estado = ctk.CTkLabel(self.header, text="● Sistema activo local", font=("Segoe UI", 13, "bold"), text_color=COLOR_VERDE)
         self.lbl_estado.pack(side="right", padx=18)
 
         self.contenedor_modulos = ctk.CTkFrame(self.area_principal, fg_color="transparent")
@@ -208,18 +219,18 @@ class VentanaPOS(ctk.CTk):
         self.frame_ventas.grid_rowconfigure(2, weight=0)
 
         self.frame_busqueda = ctk.CTkFrame(self.frame_ventas, fg_color=COLOR_PANEL, corner_radius=14, border_width=1, border_color=COLOR_BORDE_SUAVE)
-        self.frame_busqueda.grid(row=0, column=0, sticky="ew", pady=(0, 7))
+        self.frame_busqueda.grid(row=0, column=0, sticky="ew", pady=(0, 5))
         self.frame_busqueda_top = ctk.CTkFrame(self.frame_busqueda, fg_color="transparent")
-        self.frame_busqueda_top.pack(fill="x", padx=12, pady=(10, 5))
+        self.frame_busqueda_top.pack(fill="x", padx=12, pady=(6, 2))
 
-        ctk.CTkLabel(self.frame_busqueda_top, text="Código del Producto:", font=("Segoe UI", 12, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(side="left", padx=(0, 10))
-        self.entrada_codigo = ctk.CTkEntry(self.frame_busqueda_top, placeholder_text="Escanea o escribe el código...", font=("Segoe UI", 16), height=40, corner_radius=10, border_color=COLOR_BORDE, fg_color=COLOR_CAMPO)
+        ctk.CTkLabel(self.frame_busqueda_top, text="Código del Producto:", font=("Segoe UI", 11, "bold"), text_color=COLOR_TEXTO_SECUNDARIO).pack(side="left", padx=(0, 10))
+        self.entrada_codigo = ctk.CTkEntry(self.frame_busqueda_top, placeholder_text="Escanea o escribe el código...", font=("Segoe UI", 15), height=40, corner_radius=10, border_color=COLOR_BORDE, fg_color=COLOR_CAMPO)
         self.entrada_codigo.pack(side="left", fill="x", expand=True)
         self.entrada_codigo.bind("<Return>", self.escaneo_codigo)
-        ctk.CTkButton(self.frame_busqueda_top, text="✔ ENTER - Agregar Producto", command=self.escaneo_codigo, height=36, width=205, corner_radius=10, border_width=1, border_color=COLOR_BORDE, fg_color=COLOR_ACCION_SECUNDARIA, hover_color=COLOR_ACCION_HOVER, text_color=COLOR_TEXTO, font=("Segoe UI", 13, "bold")).pack(side="left", padx=(10, 0))
+        ctk.CTkButton(self.frame_busqueda_top, text="✔ ENTER - Agregar Producto", command=self.escaneo_codigo, height=36, width=205, corner_radius=10, border_width=1, border_color=COLOR_BORDE, fg_color=COLOR_ACCION_SECUNDARIA, hover_color=COLOR_ACCION_HOVER, text_color=COLOR_TEXTO, font=("Segoe UI", 12, "bold")).pack(side="left", padx=(10, 0))
 
         self.frame_acciones = ctk.CTkFrame(self.frame_busqueda, fg_color="transparent")
-        self.frame_acciones.pack(fill="x", padx=12, pady=(2, 10))
+        self.frame_acciones.pack(fill="x", padx=12, pady=(0, 6))
         botones_herramientas = [("[INS] Varios", self.modal_articulo_varios, COLOR_ACCION_SECUNDARIA), ("[F10] Buscar", self.buscar_articulo_modal, COLOR_ACCION_SECUNDARIA), ("[F5] Cambiar cantidad", self.cambiar_cantidad_seleccionada, COLOR_ACCION_SECUNDARIA), ("[F7] Entradas", lambda: self.modal_movimiento_stock("entrada"), COLOR_ACCION_SECUNDARIA), ("[F8] Salidas", lambda: self.modal_movimiento_stock("salida"), COLOR_ACCION_SECUNDARIA), ("[DEL] Borrar Art.", self.borrar_articulo_seleccionado, "#C2414D")]
 
         for columna in range(len(botones_herramientas)):
@@ -231,8 +242,8 @@ class VentanaPOS(ctk.CTk):
                 corner_radius=10, border_width=1, border_color=COLOR_BORDE,
                 fg_color=color,
                 hover_color="#A5313C" if color == "#C2414D" else COLOR_ACCION_HOVER,
-                font=("Segoe UI", 12, "bold"), text_color=COLOR_TEXTO
-            ).grid(row=0, column=columna, sticky="ew", padx=6, pady=2)
+                font=("Segoe UI", 11, "bold"), text_color=COLOR_TEXTO
+            ).grid(row=0, column=columna, sticky="ew", padx=6, pady=1)
 
         self.frame_ticket = ctk.CTkFrame(self.frame_ventas, fg_color=COLOR_PANEL, corner_radius=14, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_ticket.grid(row=1, column=0, sticky="nsew", padx=0, pady=(0, 7))
