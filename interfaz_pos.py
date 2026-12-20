@@ -9,6 +9,7 @@ from tkinter import messagebox, ttk
 
 import customtkinter as ctk
 
+from database import inicializar_bd
 from logica_pos import (
     actualizar_producto,
     actualizar_stock,
@@ -115,7 +116,7 @@ class VentanaPOS(ctk.CTk):
         estilo.configure(
             "Ticket.Treeview",
             background=COLOR_PANEL, foreground=COLOR_TEXTO, fieldbackground=COLOR_PANEL,
-            borderwidth=0, relief="flat", rowheight=52, font=("Segoe UI", 16), indent=0,
+            borderwidth=0, relief="flat", rowheight=38, font=("Segoe UI", 15), indent=0,
         )
         estilo.map("Ticket.Treeview", background=[("selected", COLOR_TICKET_SELECCION)], foreground=[("selected", "#FFFFFF")])
         estilo.configure(
@@ -141,7 +142,7 @@ class VentanaPOS(ctk.CTk):
         estilo.configure(
             "TicketAzul.Treeview",
             background=COLOR_TICKET_FILA_AZUL_PAR, foreground=COLOR_TEXTO, fieldbackground=COLOR_TICKET_FILA_AZUL_PAR,
-            borderwidth=0, relief="flat", rowheight=52, font=("Segoe UI", 16), indent=0,
+            borderwidth=0, relief="flat", rowheight=38, font=("Segoe UI", 15), indent=0,
         )
         estilo.map("TicketAzul.Treeview", background=[("selected", COLOR_TICKET_SELECCION)], foreground=[("selected", "#FFFFFF")])
         estilo.configure(
@@ -156,7 +157,7 @@ class VentanaPOS(ctk.CTk):
         estilo.configure(
             "TicketVerde.Treeview",
             background=COLOR_TICKET_FILA_VERDE_PAR, foreground=COLOR_TEXTO, fieldbackground=COLOR_TICKET_FILA_VERDE_PAR,
-            borderwidth=0, relief="flat", rowheight=52, font=("Segoe UI", 16), indent=0,
+            borderwidth=0, relief="flat", rowheight=38, font=("Segoe UI", 15), indent=0,
         )
         estilo.map("TicketVerde.Treeview", background=[("selected", COLOR_TICKET_SELECCION)], foreground=[("selected", "#FFFFFF")])
         estilo.configure(
@@ -504,9 +505,11 @@ class VentanaPOS(ctk.CTk):
 
         self.ent_buscar_ctrl_inv.bind("<KeyRelease>", lambda e: self.cargar_pantalla_inventario(self.ent_buscar_ctrl_inv.get().strip()))
 
+
     def cargar_pantalla_inventario(self, filtro=""):
         for fila in self.tabla_ctrl_inv.get_children():
             self.tabla_ctrl_inv.delete(fila)
+
         productos = obtener_todos_los_productos()
         filtro = filtro.casefold()
         stock_ok = 0
@@ -514,6 +517,7 @@ class VentanaPOS(ctk.CTk):
 
         for p in productos:
             st = int(p["stock"])
+
             if st <= 0:
                 estado = "⚠️ AGOTADO"
                 stock_critico += 1
@@ -528,20 +532,33 @@ class VentanaPOS(ctk.CTk):
             codigo = str(p.get("codigo", ""))
 
             if filtro in nombre.casefold() or filtro in codigo.casefold():
-                self.tabla_ctrl_inv.insert("", "end", values=(p["codigo"], p["nombre"], f"${float(p['precio_venta']):.2f}", st, estado))
+                self.tabla_ctrl_inv.insert(
+                    "", "end", 
+                    iid=str(p["codigo"]), 
+                    values=(
+                        p["codigo"], 
+                        p["nombre"], 
+                        f"${float(p['precio_venta']):.2f}", 
+                        st, 
+                        estado,
+                    ),
+                )
 
         self.lbl_kpi_total_prods.configure(text=str(len(productos)))
         self.lbl_kpi_stock_ok.configure(text=str(stock_ok))
         self.lbl_kpi_stock_bajo.configure(text=str(stock_critico))
 
+
     def modal_ajustar_stock(self):
         seleccion = self.tabla_ctrl_inv.selection()
+
         if not seleccion:
             messagebox.showwarning("Selección requerida", "Selecciona un producto de la tabla.")
             return
 
-        valores = self.tabla_ctrl_inv.item(seleccion[0])["values"]
-        codigo, nombre, stock_actual = str(valores[0]), str(valores[1]), int(valores[3])
+        codigo = seleccion[0]
+        valores = self.tabla_ctrl_inv.item(codigo)["values"]
+        nombre, stock_actual = str(valores[1]), int(valores[3])
 
         ventana = ctk.CTkToplevel(self)
         ventana.title(f"Ajustar Stock - {nombre}")
@@ -577,6 +594,7 @@ class VentanaPOS(ctk.CTk):
 
         ctk.CTkButton(ventana, text="Guardar Movimiento", command=procesar_ajuste, height=45, corner_radius=8, font=("Segoe UI", 10, "bold"), fg_color=COLOR_AZUL, hover_color=COLOR_AZUL_HOVER).pack(fill="x", padx=20, pady=(0, 15))
         ventana.bind("<Return>", lambda e: procesar_ajuste())
+
 
     # ==================================================================
     # MÓDULO DE CORTE DE CAJA [F4]
@@ -670,11 +688,23 @@ class VentanaPOS(ctk.CTk):
     def cargar_tabla_inventario(self, filtro=""):
         for fila in self.tabla_inv.get_children():
             self.tabla_inv.delete(fila)
+
         productos = obtener_todos_los_productos()
         filtro = filtro.casefold()
+
         for p in productos:
             if filtro in str(p.get("nombre", "")).casefold() or filtro in str(p.get("codigo", "")).casefold():
-                self.tabla_inv.insert("", "end", values=(p["codigo"], p["nombre"], f"${float(p['precio_compra']):.2f}", f"${float(p['precio_venta']):.2f}", p["stock"]))
+                self.tabla_inv.insert(
+                    "", "end",
+                    iid=str(p["codigo"]),
+                    values=(
+                        p["codigo"],
+                        p["nombre"],
+                        f"${float(p['precio_compra']):.2f}",
+                        f"${float(p['precio_venta']):.2f}",
+                        p["stock"],
+                    ),
+                )
 
     def limpiar_formulario_producto(self):
         self.ent_prod_codigo.configure(state="normal") 
@@ -704,21 +734,30 @@ class VentanaPOS(ctk.CTk):
 
     def eliminar_producto_inventario(self):
         seleccion = self.tabla_inv.selection()
-        if not seleccion: return
-        codigo, nombre = self.tabla_inv.item(seleccion[0])["values"][0:2]
+
+        if not seleccion: 
+            return
+
+        codigo = seleccion[0]
+        nombre = self.tabla_inv.item(codigo)["values"][1]
+
         if messagebox.askyesno("Confirmar", f"¿Eliminar '{nombre}'?"):
             try:
-                eliminar_producto(str(codigo))
+                eliminar_producto(codigo)
                 self.cargar_tabla_inventario()
             except ValueError as e:
                 messagebox.showerror("Error", str(e))
 
     def cargar_producto_para_editar(self):
         seleccion = self.tabla_inv.selection()
-        if not seleccion: return
-        valores = self.tabla_inv.item(seleccion[0])["values"]
+
+        if not seleccion: 
+            return
+
+        codigo = seleccion[0]
+        valores = self.tabla_inv.item(codigo)["values"]
         self.limpiar_formulario_producto()
-        self.ent_prod_codigo.insert(0, str(valores[0]))
+        self.ent_prod_codigo.insert(0, codigo)
         self.ent_prod_nombre.insert(0, str(valores[1]))
         self.ent_prod_pcompra.insert(0, str(valores[2]).replace("$", "").strip())
         self.ent_prod_pventa.insert(0, str(valores[3]).replace("$", "").strip())
@@ -814,10 +853,13 @@ class VentanaPOS(ctk.CTk):
         try:
             seleccion = origen.selection()
             for tv in self._tablas_ticket:
-                if tv is not origen:
+                if tv is not origen and tv.selection() != seleccion:
                     tv.selection_set(seleccion)
         finally:
-            self._sync_seleccion_ticket = False
+            self.after_idle(self._liberar_sync_seleccion)
+
+    def _liberar_sync_seleccion(self):
+        self._sync_seleccion_ticket = False
 
     def actualizar_tabla_y_totales(self):
         for tv in self._tablas_ticket:
@@ -895,6 +937,7 @@ class VentanaPOS(ctk.CTk):
         ctk.CTkButton(ventana, text="Agregar a Venta", command=agregar_varios, fg_color=COLOR_AZUL).pack(fill="x", padx=20)
         ent_precio.focus_set(); ventana.bind("<Return>", agregar_varios)
 
+
     def cobrar_venta(self, event=None):
         if not self.lineas_ticket: 
             return messagebox.showwarning("Vacio", "No hay productos.")
@@ -910,6 +953,7 @@ class VentanaPOS(ctk.CTk):
             return messagebox.showerror("Insuficiente", "Efectivo menor al total.")
         
         self.modal_confirmacion_cobro(total_a_pagar, efectivo, efectivo - total_a_pagar)
+
 
     def modal_confirmacion_cobro(self, total, efectivo, cambio):
         ventana = ctk.CTkToplevel(self)
@@ -940,6 +984,7 @@ class VentanaPOS(ctk.CTk):
         ctk.CTkButton(fb, text="[F2] SIN Ticket", command=cobrar_sin_ticket, fg_color=COLOR_PANEL_SECUNDARIO, height=45).grid(row=0, column=1, padx=5, sticky="ew")
 
         ventana.bind("<F1>", cobrar_con_ticket); ventana.bind("<F2>", cobrar_sin_ticket); ventana.bind("<Escape>", lambda e: ventana.destroy())
+
 
     def finalizar_venta_real(self, total, efectivo, cambio, con_ticket, ventana):
         try:
@@ -976,44 +1021,53 @@ class VentanaPOS(ctk.CTk):
         txt += f"---------------------------------------\nTOTAL:                     ${total:8.2f}\nEFECTIVO:                  ${efectivo:8.2f}\nCAMBIO:                    ${cambio:8.2f}\n=======================================\n        ¡GRACIAS POR SU COMPRA!        \n"
         tb = ctk.CTkTextbox(vt, font=("Consolas", 13), fg_color="#F0F0F0", text_color="#000000"); tb.pack(fill="both", expand=True, padx=10, pady=10); tb.insert("1.0", txt); tb.configure(state="disabled")
 
-    def borrar_articulo_seleccionado(self, event=None):
-        sel = self.tabla_codigo.selection()
 
-        if not sel:
+    def borrar_articulo_seleccionado(self, event=None):
+        if self.modulo_actual != "ventas":
             return
+
+        foco = self.focus_get()
+        if foco is not None and foco.winfo_class() in ("Entry", "TEntry", "Text"):
+            return
+
+        sel = self.tabla_codigo.selection()
+        if not sel:
+            return 
 
         indice = self.tabla_codigo.index(sel[0])
         self.lineas_ticket.pop(indice)
         self.actualizar_tabla_y_totales()
+        
 
     def cambiar_cantidad_seleccionada(self, event=None):
         sel = self.tabla_codigo.selection()
 
         if not sel:
             return messagebox.showinfo("Selección", "Selecciona un producto.")
-        
+
         indice = self.tabla_codigo.index(sel[0])
-        cdg = str(self.tabla_codigo.item(sel[0])["values"][0])
+        item = self.lineas_ticket[indice]
+        cdg = str(item["codigo"])
         val = ctk.CTkInputDialog(text="Nueva cantidad:", title="Modificar").get_input()
-        if not val: 
+        if not val:
             return
-        
+
         try:
             nc = int(val)
-            if nc <= 0: 
+            if nc <= 0:
                 return messagebox.showerror("Error", "Debe ser mayor a 0.")
-            
+
             prod = buscar_por_codigo(cdg)
-            if prod and nc > prod["stock"] and cdg != "VARIOS": 
+            if prod and nc > prod["stock"] and cdg != "VARIOS":
                 return messagebox.showwarning("Stock", f"Insuficiente. Disp: {prod['stock']}")
-            
-            item = self.lineas_ticket[indice]
+
             item["cantidad"] = nc
             item["importe"] = item["precio"] * nc
             self.actualizar_tabla_y_totales()
 
-        except ValueError: 
+        except ValueError:
             messagebox.showerror("Error", "Número inválido.")
+
 
     def buscar_articulo_modal(self, event=None):
         v = ctk.CTkToplevel(self)
@@ -1047,6 +1101,8 @@ class VentanaPOS(ctk.CTk):
             v.destroy(); self.entrada_codigo.delete(0, "end"); self.entrada_codigo.insert(0, cdg); self.escaneo_codigo()
         tb.bind("<Double-1>", sel); v.bind("<Return>", sel); ent.focus_set()
 
+
 if __name__ == "__main__":
+    inicializar_bd()
     app = VentanaPOS()
     app.mainloop()
