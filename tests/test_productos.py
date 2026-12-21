@@ -1,8 +1,11 @@
+from decimal import Decimal
+
 import pytest
 
-from logica_pos import (
+from core.errores import ProductoDuplicado, ProductoNoEncontrado, StockInsuficiente
+from core.inventario import actualizar_stock
+from core.productos import (
     actualizar_producto,
-    actualizar_stock,
     agregar_producto,
     buscar_por_codigo,
     eliminar_producto,
@@ -26,12 +29,12 @@ def test_conservar_ceros_a_la_izquierda():
 
 def test_evitar_codigo_duplicado():
     agregar_producto("75010001", "Galletas", 12.0, 15.0, 10)
-    with pytest.raises(ValueError, match="(?i)ya existe"):
+    with pytest.raises(ProductoDuplicado):
         agregar_producto("75010001", "Dup", 12.0, 15.0, 5)
 
 
 def test_evitar_stock_negativo():
-    with pytest.raises(ValueError, match="negativo"):
+    with pytest.raises(ValueError, match="(?i)negativo"):
         agregar_producto("75010002", "Papas", 10.0, 15.0, -5)
 
 
@@ -40,13 +43,13 @@ def test_actualizar_producto_existente():
     assert actualizar_producto("00123", "Bolillo grande", 2.0, 4.5, 25) is True
     prod = buscar_por_codigo("00123")
     assert prod["nombre"] == "Bolillo grande"
-    assert prod["precio_compra"] == 2.0
-    assert prod["precio_venta"] == 4.5
+    assert prod["precio_compra"] == Decimal("2.00")
+    assert prod["precio_venta"] == Decimal("4.50")
     assert prod["stock"] == 25
 
 
 def test_actualizar_producto_inexistente():
-    with pytest.raises(ValueError, match="(?i)no se encontró"):
+    with pytest.raises(ProductoNoEncontrado):
         actualizar_producto("999999", "Nada", 1.0, 2.0, 1)
 
 
@@ -62,7 +65,7 @@ def test_descontar_stock():
 
 def test_evitar_stock_insuficiente():
     agregar_producto("75010001", "Galletas", 12.0, 15.0, 10)
-    with pytest.raises(ValueError, match="(?i)no hay suficiente"):
+    with pytest.raises(StockInsuficiente):
         actualizar_stock("75010001", -20)
 
 
@@ -73,5 +76,5 @@ def test_eliminar_producto_existente():
 
 
 def test_error_al_eliminar_inexistente():
-    with pytest.raises(ValueError, match="no existe"):
+    with pytest.raises(ProductoNoEncontrado):
         eliminar_producto("999999999")
