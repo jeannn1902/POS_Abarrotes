@@ -1,0 +1,108 @@
+"""Migraciones incrementales del esquema SQLite mediante PRAGMA user_version."""
+
+import sqlite3
+
+VERSION_ACTUAL = 2
+
+
+def obtener_version(conexion: sqlite3.Connection) -> int:
+    """Devuelve la versión actual del esquema de la base de datos."""
+    fila = conexion.execute("PRAGMA user_version").fetchone()
+    return int(fila[0]) if fila else 0
+
+
+def _columnas_tabla(conexion: sqlite3.Connection, tabla: str) -> set[str]:
+    filas = conexion.execute(f"PRAGMA table_info({tabla})").fetchall()
+    return {str(fila[1]) for fila in filas}
+
+
+def _migracion_v1(conexion: sqlite3.Connection) -> None:
+    conexion.execute("""
+        CREATE TABLE IF NOT EXISTS productos (
+            codigo TEXT PRIMARY KEY,
+            nombre TEXT NOT NULL,
+            precio_compra INTEGER NOT NULL CHECK (precio_compra >= 0),
+            precio_venta INTEGER NOT NULL CHECK (precio_venta >= 0),
+            stock INTEGER NOT NULL CHECK (stock >= 0)
+        )
+    """)
+    conexion.execute("""
+        CREATE TABLE IF NOT EXISTS ventas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id_venta TEXT NOT NULL UNIQUE,
+            fecha TEXT NOT NULL,
+            total INTEGER NOT NULL CHECK (total >= 0),
+            efectivo INTEGER NOT NULL CHECK (efectivo >= 0),
+            cambio INTEGER NOT NULL CHECK (cambio >= 0)
+        )
+    """)
+    conexion.execute("""
+        CREATE TABLE IF NOT EXISTS detalle_venta (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            venta_id INTEGER NOT NULL,
+            codigo TEXT NOT NULL,
+            nombre TEXT NOT NULL,
+            cantidad INTEGER NOT NULL CHECK (cantidad >= 0),
+            precio_unitario INTEGER NOT NULL CHECK (precio_unitario >= 0),
+            subtotal INTEGER NOT NULL CHECK (subtotal >= 0),
+            FOREIGN KEY (venta_id) REFERENCES ventas(id) ON DELETE CASCADE
+        )
+    """)
+    conexion.execute("""
+        CREATE INDEX IF NOT EXISTS idx_detalle_venta_venta_id
+        ON detalle_venta(venta_id)
+    """)
+    conexion.execute("""
+        CREATE INDEX IF NOT EXISTS idx_ventas_fecha
+        ON ventas(fecha)
+    """)
+
+
+def _migracion_v2(conexion: sqlite3.Connection) -> None:
+    if "activo" not in _columnas_tabla(conexion, "productos"):
+        conexion.execute(
+            "ALTER TABLE productos ADD COLUMN activo INTEGER NOT NULL DEFAULT 1"
+        )
+
+    if "costo_unitario" not in _columnas_tabla(conexion, "detalle_venta"):
+        conexion.execute(
+            "ALTER TABLE detalle_venta ADD COLUMN costo_unitario INTEGER NOT NULL DEFAULT 0"
+        )
+
+    conexion.execute("""
+        CREATE TABLE IF NOT EXISTS movimientos_inventario (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo TEXT NOT NULL,
+            cantidad INTEGER NOT NULL,
+            tipo TEXT NOT NULL,
+            motivo TEXT NOT NULL DEFAULT '',
+            fecha TEXT NOT NULL,
+            stock_resultante INTEGER NOT NULL,
+            FOREIGN KEY (codigo) REFERENCES productos(codigo)
+        )
+    """)
+    conexion.execute("""
+        CREATE INDEX IF NOT EXISTS idx_movimientos_codigo
+        ON movimientos_inventario(codigo)
+    """)
+    conexion.execute("""
+        CREATE INDEX IF NOT EXISTS idx_movimientos_fecha
+        ON movimientos_inventario(fecha)
+    """)
+
+
+MIGRACIONES = [
+    (1, _migracion_v1),
+    (2, _migracion_v2),
+]
+
+
+def ejecutar_migraciones(conexion: sqlite3.Connection) -> int:
+    """Aplica todas las migraciones pendientes y devuelve la versión final."""
+    version = obtener_version(conexion)
+    for version_objetivo, funcion in MIGRACIONES:
+        if version < version_objetivo:
+            funcion(conexion)
+            conexion.execute(f"PRAGMA user_version = {version_objetivo}")
+            version = version_objetivo
+    return version

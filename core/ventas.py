@@ -1,0 +1,209 @@
+"""Procesamiento y consulta de ventas."""
+
+from datetime import datetime
+
+from core.db import conectar
+from core.dinero import a_centavos, a_pesos
+from core.errores import EfectivoInsuficiente, ProductoNoEncontrado, StockInsuficiente
+from core.inventario import registrar_movimiento_en_conexion
+
+
+def _siguiente_folio(conexion) -> str:
+    """Genera un folio consecutivo de 6 dígitos (ej. 000001)."""
+    fila = conexion.execute("SELECT COALESCE(MAX(id), 0) + 1 AS siguiente FROM ventas").fetchone()
+    return f"{int(fila['siguiente']):06d}"
+
+
+def cargar_ventas(
+    fecha_inicio: str | None = None,
+    fecha_fin: str | None = None,
+) -> list[dict]:
+    """Devuelve el historial de ventas y sus renglones en una sola consulta (sin N+1)."""
+    condiciones = []
+    params: list = []
+    if fecha_inicio:
+        condiciones.append("v.fecha >= ?")
+        params.append(fecha_inicio)
+    if fecha_fin:
+        condiciones.append("v.fecha <= ?")
+        params.append(fecha_fin)
+
+    where = f"WHERE {' AND '.join(condiciones)}" if condiciones else ""
+    sql = f"""
+        SELECT
+            v.id AS venta_pk,
+            v.id_venta,
+            v.fecha,
+            v.total,
+            v.efectivo,
+            v.cambio,
+            d.codigo,
+            d.nombre,
+            d.cantidad,
+            d.precio_unitario,
+            d.costo_unitario,
+            d.subtotal
+        FROM ventas v
+        LEFT JOIN detalle_venta d ON d.venta_id = v.id
+        {where}
+        ORDER BY v.id ASC, d.id ASC
+    """
+
+    with conectar() as conexion:
+        filas = conexion.execute(sql, params).fetchall()
+
+    ventas_por_id: dict[int, dict] = {}
+    for f in filas:
+        pk = int(f["venta_pk"])
+        if pk not in ventas_por_id:
+            ventas_por_id[pk] = {
+                "id_venta": f["id_venta"],
+                "fecha": f["fecha"],
+                "total": a_pesos(f["total"]),
+                "efectivo": a_pesos(f["efectivo"]),
+                "cambio": a_pesos(f["cambio"]),
+                "productos": [],
+            }
+        if f["codigo"] is not None:
+            ventas_por_id[pk]["productos"].append(
+                {
+                    "codigo": f["codigo"],
+                    "nombre": f["nombre"],
+                    "cantidad": int(f["cantidad"]),
+                    "precio": a_pesos(f["precio_unitario"]),
+                    "costo": a_pesos(f["costo_unitario"]),
+                    "importe": a_pesos(f["subtotal"]),
+                }
+            )
+
+    return list(ventas_por_id.values())
+
+
+def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
+    """Registra la venta, descuenta stock y guarda bitácora en una sola transacción."""
+    if not items_venta:
+        raise ValueError("El carrito está vacío.")
+
+    pago_centavos = a_centavos(efectivo)
+    fecha = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    with conectar() as conexion:
+        cantidades: dict[str, int] = {}
+        detalles: list[dict] = []
+        total_centavos = 0
+
+        for item in items_venta:
+            codigo = str(item.get("codigo", "")).strip()
+            cantidad = int(item.get("cantidad", 0))
+
+            if cantidad <= 0:
+                raise ValueError("La cantidad debe ser mayor a 0.")
+
+            if codigo == "VARIOS":
+                precio_centavos = a_centavos(item.get("precio", item.get("precio_venta", 0)))
+                if precio_centavos <= 0:
+                    raise ValueError("El precio no puede ser menor o igual a cero.")
+                costo_centavos = 0
+                nombre = str(item.get("nombre", "ARTICULO VARIOS")).strip() or "ARTICULO VARIOS"
+            else:
+                producto = conexion.execute(
+                    """
+                    SELECT codigo, nombre, precio_compra, precio_venta, stock
+                    FROM productos
+                    WHERE codigo = ? AND activo = 1
+                    """,
+                    (codigo,),
+                ).fetchone()
+                if producto is None:
+                    raise ProductoNoEncontrado(f"El producto con código '{codigo}' ya no existe.")
+
+                precio_centavos = int(producto["precio_venta"])
+                costo_centavos = int(producto["precio_compra"])
+                nombre = producto["nombre"]
+                cantidades[codigo] = cantidades.get(codigo, 0) + cantidad
+
+            subtotal_centavos = precio_centavos * cantidad
+            total_centavos += subtotal_centavos
+            detalles.append(
+                {
+                    "codigo": codigo,
+                    "nombre": nombre,
+                    "cantidad": cantidad,
+                    "precio_centavos": precio_centavos,
+                    "costo_centavos": costo_centavos,
+                    "subtotal_centavos": subtotal_centavos,
+                }
+            )
+
+        for codigo, cantidad_total in cantidades.items():
+            producto = conexion.execute(
+                "SELECT nombre, stock FROM productos WHERE codigo = ?",
+                (codigo,),
+            ).fetchone()
+            if int(producto["stock"]) < cantidad_total:
+                raise StockInsuficiente(
+                    f"Stock insuficiente para '{producto['nombre']}'. "
+                    f"Disponible: {producto['stock']}."
+                )
+
+        if pago_centavos < total_centavos:
+            raise EfectivoInsuficiente("El efectivo es insuficiente.")
+
+        cambio_centavos = pago_centavos - total_centavos
+        id_venta = _siguiente_folio(conexion)
+
+        cursor = conexion.execute(
+            """
+            INSERT INTO ventas (id_venta, fecha, total, efectivo, cambio)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (id_venta, fecha, total_centavos, pago_centavos, cambio_centavos),
+        )
+        venta_id = cursor.lastrowid
+
+        for d in detalles:
+            conexion.execute(
+                """
+                INSERT INTO detalle_venta (
+                    venta_id, codigo, nombre, cantidad,
+                    precio_unitario, costo_unitario, subtotal
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    venta_id,
+                    d["codigo"],
+                    d["nombre"],
+                    d["cantidad"],
+                    d["precio_centavos"],
+                    d["costo_centavos"],
+                    d["subtotal_centavos"],
+                ),
+            )
+
+        for codigo, cantidad_total in cantidades.items():
+            registrar_movimiento_en_conexion(
+                conexion,
+                codigo,
+                -cantidad_total,
+                tipo="venta",
+                motivo=f"Ticket #{id_venta}",
+            )
+
+    return {
+        "id_venta": id_venta,
+        "fecha": fecha,
+        "total": a_pesos(total_centavos),
+        "efectivo": a_pesos(pago_centavos),
+        "cambio": a_pesos(cambio_centavos),
+        "productos": [
+            {
+                "codigo": d["codigo"],
+                "nombre": d["nombre"],
+                "cantidad": d["cantidad"],
+                "precio": a_pesos(d["precio_centavos"]),
+                "importe": a_pesos(d["subtotal_centavos"]),
+            }
+            for d in detalles
+        ],
+    }

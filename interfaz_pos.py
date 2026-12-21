@@ -4,24 +4,26 @@
 # FECHA: 10 de noviembre del 2026
 # ARCHIVO: interfaz_pos.py
 # ======================================================================
+
 import sqlite3
 from decimal import Decimal
 from tkinter import messagebox, ttk
 
 import customtkinter as ctk
 
-from database import inicializar_bd
-from logica_pos import (
+from core.config import UMBRAL_STOCK_BAJO
+from core.db import inicializar_bd
+from core.dinero import parse_pesos
+from core.inventario import actualizar_stock
+from core.productos import (
     actualizar_producto,
-    actualizar_stock,
     agregar_producto,
     buscar_por_codigo,
-    cargar_ventas,
-    centavos,
     eliminar_producto,
     obtener_todos_los_productos,
-    procesar_venta,
 )
+from core.respaldos import crear_respaldo
+from core.ventas import cargar_ventas, procesar_venta
 
 # ======================================================================
 # CONFIGURACIÓN VISUAL
@@ -101,6 +103,7 @@ class VentanaPOS(ctk.CTk):
         self.crear_modulos()
         self.mostrar_modulo("ventas")
         self.configurar_atajos()
+        self.protocol("WM_DELETE_WINDOW", self._cerrar_aplicacion)
 
     def configurar_estilos_tabla(self):
         estilo = ttk.Style(self)
@@ -489,7 +492,7 @@ class VentanaPOS(ctk.CTk):
 
         self.lbl_kpi_total_prods = crear_tarjeta_kpi(self.frame_kpis_inv, 0, "TOTAL DE PRODUCTOS", COLOR_TEXTO)
         self.lbl_kpi_stock_ok = crear_tarjeta_kpi(self.frame_kpis_inv, 1, "STOCK SUFICIENTE", COLOR_VERDE)
-        self.lbl_kpi_stock_bajo = crear_tarjeta_kpi(self.frame_kpis_inv, 2, "STOCK BAJO / AGOTADO (≤ 5)", COLOR_ROJO)
+        self.lbl_kpi_stock_bajo = crear_tarjeta_kpi(self.frame_kpis_inv, 2, f"STOCK BAJO / AGOTADO (≤ {UMBRAL_STOCK_BAJO})", COLOR_ROJO)
 
         self.frame_panel_inv = ctk.CTkFrame(self.frame_inventario_modulo, fg_color=COLOR_PANEL, corner_radius=12, border_width=1, border_color=COLOR_BORDE_SUAVE)
         self.frame_panel_inv.grid(row=1, column=0, sticky="nsew")
@@ -539,7 +542,7 @@ class VentanaPOS(ctk.CTk):
             if st <= 0:
                 estado = "⚠️ AGOTADO"
                 stock_critico += 1
-            elif st <= 5:
+            elif st <= UMBRAL_STOCK_BAJO:
                 estado = "⚡ STOCK BAJO"
                 stock_critico += 1
             else:
@@ -678,9 +681,9 @@ class VentanaPOS(ctk.CTk):
         num_tickets = len(ventas)
         
         for v in ventas:
-            monto_total = centavos(v.get("total", 0))
-            monto_efectivo = centavos(v.get("efectivo", 0))
-            monto_cambio = centavos(v.get("cambio", 0))
+            monto_total = parse_pesos(v.get("total", 0))
+            monto_efectivo = parse_pesos(v.get("efectivo", 0))
+            monto_cambio = parse_pesos(v.get("cambio", 0))
             total_acumulado += monto_total
             lista_prods = v.get("productos", v.get("items", v.get("carrito", [])))
             num_items = sum(int(item.get("cantidad", 1)) for item in lista_prods)
@@ -697,7 +700,7 @@ class VentanaPOS(ctk.CTk):
         if not ventas:
             messagebox.showinfo("Corte de Caja", "No hay ventas registradas.")
             return
-        total = sum((centavos(v.get("total", 0)) for v in ventas), Decimal("0.00"))
+        total = sum((parse_pesos(v.get("total", 0)) for v in ventas), Decimal("0.00"))
         if messagebox.askyesno("Confirmar Corte", f"Ventas: {len(ventas)}\nIngreso: ${total:.2f}\n¿Cerrar turno?"):
             messagebox.showinfo("Corte Exitoso", "Arqueo realizado correctamente.")
 
@@ -857,7 +860,7 @@ class VentanaPOS(ctk.CTk):
                 self.actualizar_tabla_y_totales()
                 return
 
-        precio_decimal = centavos(prod["precio_venta"])
+        precio_decimal = parse_pesos(prod["precio_venta"])
         self.lineas_ticket.append({
             "codigo": prod["codigo"],
             "nombre": prod["nombre"],
@@ -929,7 +932,7 @@ class VentanaPOS(ctk.CTk):
             self.lbl_cambio.configure(text="$0.00", text_color=COLOR_NARANJA); return
             
         try:
-            pago_decimal = centavos(texto_pago)
+            pago_decimal = parse_pesos(texto_pago)
             cambio = pago_decimal - total_a_pagar
             self.lbl_cambio.configure(text=f"${cambio:.2f}", text_color=COLOR_VERDE if cambio >= 0 else COLOR_NARANJA)
             if cambio < 0: self.lbl_cambio.configure(text="$0.00")
@@ -950,7 +953,7 @@ class VentanaPOS(ctk.CTk):
 
         def agregar_varios(event=None):
             try:
-                precio = centavos(ent_precio.get().strip())
+                precio = parse_pesos(ent_precio.get().strip())
                 if precio <= 0: raise ValueError
                 desc = ent_desc.get().strip() or "ARTICULO VARIOS"
                 
@@ -980,7 +983,7 @@ class VentanaPOS(ctk.CTk):
         total_a_pagar = sum((item["importe"] for item in self.lineas_ticket), Decimal("0.00"))
 
         try:
-            efectivo = centavos(self.entrada_efectivo.get().replace("$", "").replace(",", "").strip() or 0)
+            efectivo = parse_pesos(self.entrada_efectivo.get().replace("$", "").replace(",", "").strip() or 0)
         except ValueError: 
             return messagebox.showerror("Error", "Efectivo inválido.")
         
@@ -1180,6 +1183,11 @@ class VentanaPOS(ctk.CTk):
         tb.bind("<Double-1>", sel)
         v.bind("<Return>", sel)
         ent.focus_set()
+
+
+    def _cerrar_aplicacion(self):
+        crear_respaldo(motivo="cierre")
+        self.destroy()
 
 
 if __name__ == "__main__":
