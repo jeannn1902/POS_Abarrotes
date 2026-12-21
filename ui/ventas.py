@@ -10,6 +10,7 @@ from core.caja import obtener_turno_actual
 from core.dinero import parse_pesos
 from core.inventario import actualizar_stock
 from core.productos import buscar_por_codigo, obtener_todos_los_productos
+from core.tickets import formatear_ticket, guardar_ticket_txt, imprimir_ticket_windows
 from core.ventas import procesar_venta
 from ui.tema import (
     COLOR_ACCION_HOVER,
@@ -717,42 +718,77 @@ class VentasMixin:
             messagebox.showerror("Error al cobrar", str(error), parent=ventana)
 
     def generar_ticket_impresion(self, ticket_id, fecha, carrito, total, efectivo, cambio):
+        ticket = {
+            "id_venta": ticket_id,
+            "fecha": fecha,
+            "productos": carrito,
+            "total": total,
+            "efectivo": efectivo,
+            "cambio": cambio,
+        }
+        texto_ticket = formatear_ticket(ticket)
+
         vt = ctk.CTkToplevel(self)
         vt.title(f"Ticket #{ticket_id}")
-        vt.geometry("380x600")
-        vt.configure(fg_color="#FFFFFF")
+        vt.geometry("410x640")
+        vt.configure(fg_color=COLOR_FONDO)
         vt.transient(self)
 
-        lineas = [
-            "============= POS ABARROTES =============",
-            f"Ticket: #{ticket_id}",
-            f"Fecha:  {fecha}",
-            "---------------------------------------",
-            "CANT DESCRIPCION      PRECIO   IMPORTE ",
-            "---------------------------------------",
-        ]
-        for i in carrito:
-            precio_txt = f"${i['precio']:.2f}"
-            importe_txt = f"${i['importe']:.2f}"
-            nombre_corto = str(i["nombre"])[:15].ljust(16)
-            lineas.append(
-                f"{str(i['cantidad']).ljust(4)}{nombre_corto}{precio_txt.rjust(8)}{importe_txt.rjust(9)}"
-            )
-
-        lineas.extend(
-            [
-                "---------------------------------------",
-                f"TOTAL:                     ${total:8.2f}",
-                f"EFECTIVO:                  ${efectivo:8.2f}",
-                f"CAMBIO:                    ${cambio:8.2f}",
-                "=======================================",
-                "        ¡GRACIAS POR SU COMPRA!        ",
-            ]
+        tb = ctk.CTkTextbox(
+            vt,
+            font=("Consolas", 13),
+            fg_color="#F0F0F0",
+            text_color="#000000",
         )
-        tb = ctk.CTkTextbox(vt, font=("Consolas", 13), fg_color="#F0F0F0", text_color="#000000")
-        tb.pack(fill="both", expand=True, padx=10, pady=10)
-        tb.insert("1.0", "\n".join(lineas) + "\n")
+        tb.pack(fill="both", expand=True, padx=12, pady=(12, 8))
+        tb.insert("1.0", texto_ticket)
         tb.configure(state="disabled")
+
+        frame_botones = ctk.CTkFrame(vt, fg_color="transparent")
+        frame_botones.pack(fill="x", padx=12, pady=(0, 12))
+        frame_botones.grid_columnconfigure((0, 1), weight=1)
+
+        def guardar_txt():
+            try:
+                ruta = guardar_ticket_txt(ticket)
+                messagebox.showinfo(
+                    "Ticket guardado",
+                    f"Archivo guardado en:\n{ruta}",
+                    parent=vt,
+                )
+            except OSError as error:
+                messagebox.showerror("Error al guardar", str(error), parent=vt)
+
+        def imprimir_txt():
+            try:
+                ruta = guardar_ticket_txt(ticket)
+                imprimir_ticket_windows(ruta)
+            except (OSError, FileNotFoundError) as error:
+                messagebox.showerror("Error al imprimir", str(error), parent=vt)
+
+        ctk.CTkButton(
+            frame_botones,
+            text="Guardar .txt",
+            command=guardar_txt,
+            height=40,
+            corner_radius=10,
+            fg_color=COLOR_AZUL,
+            hover_color=COLOR_AZUL_HOVER,
+            font=("Segoe UI", 13, "bold"),
+        ).grid(row=0, column=0, sticky="ew", padx=(0, 6))
+
+        ctk.CTkButton(
+            frame_botones,
+            text="Imprimir",
+            command=imprimir_txt,
+            height=40,
+            corner_radius=10,
+            fg_color=COLOR_VERDE,
+            hover_color=COLOR_VERDE_HOVER,
+            font=("Segoe UI", 13, "bold"),
+        ).grid(row=0, column=1, sticky="ew", padx=(6, 0))
+
+        vt.bind("<Escape>", lambda e: vt.destroy())
 
     def borrar_articulo_seleccionado(self, event=None):
         if self.modulo_actual != "ventas":
