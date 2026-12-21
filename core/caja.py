@@ -1,4 +1,4 @@
-"""Gestión de turnos y corte de caja real."""
+"""Gestión de turnos, movimientos de efectivo y corte de caja real."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -29,6 +29,18 @@ def _fila_a_turno(fila) -> dict | None:
         "diferencia": a_pesos(fila["diferencia"]) if fila["diferencia"] is not None else None,
         "notas": fila["notas"],
         "estado": fila["estado"],
+    }
+
+
+def _fila_a_movimiento(fila) -> dict:
+    """Convierte una fila de movimientos_caja a un diccionario con monto Decimal."""
+    return {
+        "id": int(fila["id"]),
+        "turno_id": int(fila["turno_id"]),
+        "tipo": fila["tipo"],
+        "monto": a_pesos(fila["monto"]),
+        "motivo": fila["motivo"],
+        "fecha": fila["fecha"],
     }
 
 
@@ -65,8 +77,57 @@ def abrir_turno(fondo_inicial=0, notas: str = "") -> dict:
     return _fila_a_turno(fila)
 
 
+def registrar_movimiento_caja(tipo: str, monto, motivo: str = "") -> dict:
+    """Registra una entrada o salida manual de efectivo en el turno abierto."""
+    turno = obtener_turno_actual()
+    if turno is None:
+        raise NoHayTurnoAbierto("Debes abrir un turno de caja antes de registrar movimientos.")
+
+    tipo_limpio = str(tipo).strip().lower()
+    if tipo_limpio not in ("entrada", "salida"):
+        raise ValueError("El tipo de movimiento debe ser 'entrada' o 'salida'.")
+
+    monto_centavos = a_centavos(monto)
+    if monto_centavos <= 0:
+        raise ValueError("El monto del movimiento debe ser mayor a cero.")
+
+    fecha = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with conectar() as conexion:
+        cursor = conexion.execute(
+            """
+            INSERT INTO movimientos_caja (turno_id, tipo, monto, motivo, fecha)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (turno["id"], tipo_limpio, monto_centavos, str(motivo).strip(), fecha),
+        )
+        fila = conexion.execute(
+            "SELECT * FROM movimientos_caja WHERE id = ?", (cursor.lastrowid,)
+        ).fetchone()
+    return _fila_a_movimiento(fila)
+
+
+def listar_movimientos_caja(turno_id: int | None = None) -> list[dict]:
+    """Devuelve los movimientos de efectivo del turno indicado o del turno abierto."""
+    if turno_id is None:
+        turno = obtener_turno_actual()
+        if turno is None:
+            return []
+        turno_id = turno["id"]
+
+    with conectar() as conexion:
+        filas = conexion.execute(
+            """
+            SELECT * FROM movimientos_caja
+            WHERE turno_id = ?
+            ORDER BY id ASC
+            """,
+            (int(turno_id),),
+        ).fetchall()
+    return [_fila_a_movimiento(fila) for fila in filas]
+
+
 def resumen_turno_actual() -> dict | None:
-    """Calcula las ventas y el efectivo esperado del turno abierto."""
+    """Calcula ventas, movimientos y efectivo esperado del turno abierto."""
     turno = obtener_turno_actual()
     if turno is None:
         return None
@@ -75,11 +136,24 @@ def resumen_turno_actual() -> dict | None:
     total_ventas = sum((v["total"] for v in ventas), Decimal("0.00"))
     num_tickets = len(ventas)
     ticket_promedio = (total_ventas / num_tickets) if num_tickets > 0 else Decimal("0.00")
-    efectivo_esperado = turno["fondo_inicial"] + total_ventas
+
+    movimientos = listar_movimientos_caja(turno_id=turno["id"])
+    total_entradas = sum(
+        (m["monto"] for m in movimientos if m["tipo"] == "entrada"),
+        Decimal("0.00"),
+    )
+    total_salidas = sum(
+        (m["monto"] for m in movimientos if m["tipo"] == "salida"),
+        Decimal("0.00"),
+    )
+    efectivo_esperado = turno["fondo_inicial"] + total_ventas + total_entradas - total_salidas
 
     return {
         "turno": turno,
         "ventas": ventas,
+        "movimientos": movimientos,
+        "total_entradas": total_entradas,
+        "total_salidas": total_salidas,
         "num_tickets": num_tickets,
         "total_ventas": total_ventas,
         "ticket_promedio": ticket_promedio.quantize(Decimal("0.01")),

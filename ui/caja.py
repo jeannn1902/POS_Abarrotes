@@ -1,4 +1,4 @@
-"""Módulo de interfaz para [F4] Corte de Caja, turnos e historial."""
+"""Módulo de interfaz para [F4] Corte de Caja, turnos, movimientos e historial."""
 
 from decimal import Decimal
 from tkinter import messagebox, ttk
@@ -10,9 +10,11 @@ from core.caja import (
     cerrar_turno,
     listar_cortes,
     obtener_turno_actual,
+    registrar_movimiento_caja,
     resumen_turno_actual,
 )
 from core.dinero import parse_pesos
+from core.errores import NoHayTurnoAbierto
 from core.ventas import cancelar_venta, cargar_ventas
 from ui.tema import (
     COLOR_ACCION_HOVER,
@@ -34,7 +36,7 @@ from ui.tema import (
 
 
 class CajaMixin:
-    """Agrupa la vista y los modales de turnos y corte de caja."""
+    """Agrupa la vista y los modales de turnos, movimientos y corte de caja."""
 
     def crear_modulo_corte(self):
         self.frame_corte_modulo = ctk.CTkFrame(self.contenedor_modulos, fg_color="transparent")
@@ -100,6 +102,20 @@ class CajaMixin:
             font=("Segoe UI", 16, "bold"),
             text_color=COLOR_TEXTO,
         ).grid(row=0, column=0, sticky="w")
+        self.btn_mov_efectivo = ctk.CTkButton(
+            self.frame_top_corte,
+            text="Mov. Efectivo",
+            command=self.modal_movimiento_caja,
+            height=40,
+            corner_radius=10,
+            font=("Segoe UI", 13, "bold"),
+            fg_color=COLOR_ACCION_SECUNDARIA,
+            hover_color=COLOR_ACCION_HOVER,
+            text_color=COLOR_TEXTO,
+            border_width=1,
+            border_color=COLOR_BORDE,
+        )
+        self.btn_mov_efectivo.grid(row=0, column=1, sticky="e", padx=(0, 10))
         self.btn_cancelar_venta = ctk.CTkButton(
             self.frame_top_corte,
             text="Cancelar Ticket",
@@ -111,7 +127,7 @@ class CajaMixin:
             hover_color="#A5313C",
             text_color="#FFFFFF",
         )
-        self.btn_cancelar_venta.grid(row=0, column=1, sticky="e", padx=(0, 10))
+        self.btn_cancelar_venta.grid(row=0, column=2, sticky="e", padx=(0, 10))
         self.btn_historial_cortes = ctk.CTkButton(
             self.frame_top_corte,
             text="Historial de Cortes",
@@ -125,7 +141,7 @@ class CajaMixin:
             border_width=1,
             border_color=COLOR_BORDE,
         )
-        self.btn_historial_cortes.grid(row=0, column=2, sticky="e", padx=(0, 10))
+        self.btn_historial_cortes.grid(row=0, column=3, sticky="e", padx=(0, 10))
         self.btn_generar_corte = ctk.CTkButton(
             self.frame_top_corte,
             text="Realizar Arqueo / Corte de Caja",
@@ -136,7 +152,7 @@ class CajaMixin:
             fg_color=COLOR_VERDE,
             hover_color=COLOR_VERDE_HOVER,
         )
-        self.btn_generar_corte.grid(row=0, column=3, sticky="e")
+        self.btn_generar_corte.grid(row=0, column=4, sticky="e")
 
         self.frame_tree_corte = ctk.CTkFrame(self.frame_panel_corte, fg_color="transparent")
         self.frame_tree_corte.grid(row=1, column=0, sticky="nsew", padx=20, pady=(0, 15))
@@ -270,6 +286,90 @@ class CajaMixin:
         ent_fondo.focus_set()
         ventana.bind("<Return>", confirmar)
 
+    def modal_movimiento_caja(self):
+        if obtener_turno_actual() is None:
+            messagebox.showwarning(
+                "Turno cerrado",
+                "Abre un turno de caja antes de registrar entradas o salidas de efectivo.",
+            )
+            return
+
+        ventana = ctk.CTkToplevel(self)
+        ventana.title("Movimiento de Efectivo")
+        ventana.geometry("430x330")
+        ventana.configure(fg_color=COLOR_FONDO)
+        ventana.transient(self)
+        ventana.grab_set()
+
+        ctk.CTkLabel(
+            ventana,
+            text="Entrada / Salida de Efectivo",
+            font=("Segoe UI", 18, "bold"),
+            text_color=COLOR_TEXTO,
+        ).pack(anchor="w", padx=20, pady=(18, 10))
+
+        tipo_var = ctk.StringVar(value="entrada")
+        selector_tipo = ctk.CTkSegmentedButton(
+            ventana,
+            values=["entrada", "salida"],
+            variable=tipo_var,
+            height=36,
+            font=("Segoe UI", 13, "bold"),
+        )
+        selector_tipo.pack(fill="x", padx=20, pady=(0, 12))
+
+        ctk.CTkLabel(
+            ventana,
+            text="Monto ($):",
+            font=("Segoe UI", 12),
+        ).pack(anchor="w", padx=20)
+        ent_monto = ctk.CTkEntry(
+            ventana, placeholder_text="0.00", font=("Segoe UI", 14), height=38
+        )
+        ent_monto.pack(fill="x", padx=20, pady=(4, 10))
+
+        ctk.CTkLabel(
+            ventana,
+            text="Motivo (opcional):",
+            font=("Segoe UI", 12),
+        ).pack(anchor="w", padx=20)
+        ent_motivo = ctk.CTkEntry(
+            ventana,
+            placeholder_text="Ej. Cambio extra / Pago a proveedor",
+            font=("Segoe UI", 13),
+            height=36,
+        )
+        ent_motivo.pack(fill="x", padx=20, pady=(4, 16))
+
+        def confirmar(event=None):
+            tipo = tipo_var.get()
+            motivo = ent_motivo.get().strip()
+            try:
+                monto = parse_pesos(ent_monto.get().strip())
+                registrar_movimiento_caja(tipo, monto, motivo=motivo)
+                ventana.destroy()
+                self.cargar_pantalla_corte()
+                etiqueta = "Entrada" if tipo == "entrada" else "Salida"
+                messagebox.showinfo(
+                    "Movimiento registrado",
+                    f"{etiqueta} de ${monto:.2f} registrada en el turno actual.",
+                )
+            except (ValueError, NoHayTurnoAbierto) as e:
+                messagebox.showerror("Error", str(e), parent=ventana)
+
+        ctk.CTkButton(
+            ventana,
+            text="Guardar Movimiento",
+            command=confirmar,
+            height=40,
+            fg_color=COLOR_AZUL,
+            hover_color=COLOR_AZUL_HOVER,
+            font=("Segoe UI", 13, "bold"),
+        ).pack(fill="x", padx=20)
+        ent_monto.focus_set()
+        ventana.bind("<Return>", confirmar)
+        ventana.bind("<Escape>", lambda e: ventana.destroy())
+
     def modal_cerrar_turno(self):
         resumen = resumen_turno_actual()
         if resumen is None:
@@ -278,7 +378,7 @@ class CajaMixin:
         turno = resumen["turno"]
         ventana = ctk.CTkToplevel(self)
         ventana.title("Corte de Caja")
-        ventana.geometry("460x400")
+        ventana.geometry("460x450")
         ventana.configure(fg_color=COLOR_FONDO)
         ventana.transient(self)
         ventana.grab_set()
@@ -304,6 +404,18 @@ class CajaMixin:
                 f"${resumen['total_ventas']:.2f}"
             ),
             font=("Segoe UI", 13),
+        ).pack(anchor="w", padx=14, pady=2)
+        ctk.CTkLabel(
+            info,
+            text=f"Entradas de efectivo: +${resumen['total_entradas']:.2f}",
+            font=("Segoe UI", 13),
+            text_color=COLOR_AZUL,
+        ).pack(anchor="w", padx=14, pady=2)
+        ctk.CTkLabel(
+            info,
+            text=f"Salidas de efectivo: -${resumen['total_salidas']:.2f}",
+            font=("Segoe UI", 13),
+            text_color=COLOR_ROJO,
         ).pack(anchor="w", padx=14, pady=2)
         ctk.CTkLabel(
             info,
