@@ -13,7 +13,7 @@ from core.caja import (
     resumen_turno_actual,
 )
 from core.dinero import parse_pesos
-from core.ventas import cargar_ventas
+from core.ventas import cancelar_venta, cargar_ventas
 from ui.tema import (
     COLOR_ACCION_HOVER,
     COLOR_ACCION_SECUNDARIA,
@@ -100,6 +100,18 @@ class CajaMixin:
             font=("Segoe UI", 16, "bold"),
             text_color=COLOR_TEXTO,
         ).grid(row=0, column=0, sticky="w")
+        self.btn_cancelar_venta = ctk.CTkButton(
+            self.frame_top_corte,
+            text="Cancelar Ticket",
+            command=self.modal_cancelar_venta,
+            height=40,
+            corner_radius=10,
+            font=("Segoe UI", 13, "bold"),
+            fg_color=COLOR_ROJO,
+            hover_color="#A5313C",
+            text_color="#FFFFFF",
+        )
+        self.btn_cancelar_venta.grid(row=0, column=1, sticky="e", padx=(0, 10))
         self.btn_historial_cortes = ctk.CTkButton(
             self.frame_top_corte,
             text="Historial de Cortes",
@@ -113,7 +125,7 @@ class CajaMixin:
             border_width=1,
             border_color=COLOR_BORDE,
         )
-        self.btn_historial_cortes.grid(row=0, column=1, sticky="e", padx=(0, 10))
+        self.btn_historial_cortes.grid(row=0, column=2, sticky="e", padx=(0, 10))
         self.btn_generar_corte = ctk.CTkButton(
             self.frame_top_corte,
             text="Realizar Arqueo / Corte de Caja",
@@ -124,7 +136,7 @@ class CajaMixin:
             fg_color=COLOR_VERDE,
             hover_color=COLOR_VERDE_HOVER,
         )
-        self.btn_generar_corte.grid(row=0, column=2, sticky="e")
+        self.btn_generar_corte.grid(row=0, column=3, sticky="e")
 
         self.frame_tree_corte = ctk.CTkFrame(self.frame_panel_corte, fg_color="transparent")
         self.frame_tree_corte.grid(row=1, column=0, sticky="nsew", padx=20, pady=(0, 15))
@@ -435,4 +447,85 @@ class CajaMixin:
                 tags=etiqueta,
             )
 
+        ventana.bind("<Escape>", lambda e: ventana.destroy())
+
+    def modal_cancelar_venta(self):
+        seleccion = self.tabla_corte.selection()
+        if not seleccion:
+            messagebox.showwarning(
+                "Selección requerida",
+                "Selecciona un ticket de la tabla para cancelarlo.",
+            )
+            return
+
+        valores = self.tabla_corte.item(seleccion[0])["values"]
+        folio = str(valores[0]).lstrip("#").strip()
+        total_txt = str(valores[3])
+
+        ventana = ctk.CTkToplevel(self)
+        ventana.title(f"Cancelar Ticket #{folio}")
+        ventana.geometry("430x270")
+        ventana.configure(fg_color=COLOR_FONDO)
+        ventana.transient(self)
+        ventana.grab_set()
+
+        ctk.CTkLabel(
+            ventana,
+            text=f"Cancelar Ticket #{folio}",
+            font=("Segoe UI", 18, "bold"),
+            text_color=COLOR_ROJO,
+        ).pack(anchor="w", padx=20, pady=(18, 6))
+        ctk.CTkLabel(
+            ventana,
+            text=f"Total: {total_txt} — Se devolverá el stock al inventario.",
+            font=("Segoe UI", 12),
+            text_color=COLOR_TEXTO_SECUNDARIO,
+        ).pack(anchor="w", padx=20, pady=(0, 12))
+
+        ctk.CTkLabel(
+            ventana,
+            text="Motivo de cancelación (opcional):",
+            font=("Segoe UI", 12),
+        ).pack(anchor="w", padx=20)
+        ent_motivo = ctk.CTkEntry(
+            ventana,
+            placeholder_text="Ej. Error de cobro / Cliente devolvió",
+            font=("Segoe UI", 13),
+            height=38,
+        )
+        ent_motivo.pack(fill="x", padx=20, pady=(4, 16))
+
+        def confirmar(event=None):
+            motivo = ent_motivo.get().strip()
+            try:
+                cancelar_venta(folio, motivo=motivo)
+                ventana.destroy()
+                self.cargar_pantalla_corte()
+                if hasattr(self, "cargar_pantalla_inventario"):
+                    filtro = (
+                        self.ent_buscar_ctrl_inv.get().strip()
+                        if hasattr(self, "ent_buscar_ctrl_inv")
+                        else ""
+                    )
+                    self.cargar_pantalla_inventario(filtro)
+                if hasattr(self, "cargar_tabla_inventario"):
+                    self.cargar_tabla_inventario()
+                messagebox.showinfo(
+                    "Venta cancelada",
+                    f"El ticket #{folio} fue cancelado y su stock fue restaurado.",
+                )
+            except ValueError as e:
+                messagebox.showerror("Error", str(e), parent=ventana)
+
+        ctk.CTkButton(
+            ventana,
+            text="Confirmar Cancelación",
+            command=confirmar,
+            height=40,
+            fg_color=COLOR_ROJO,
+            hover_color="#A5313C",
+            font=("Segoe UI", 13, "bold"),
+        ).pack(fill="x", padx=20)
+        ent_motivo.focus_set()
+        ventana.bind("<Return>", confirmar)
         ventana.bind("<Escape>", lambda e: ventana.destroy())
