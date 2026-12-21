@@ -1,7 +1,7 @@
 """Conexión y ciclo de vida de SQLite para POS_Abarrotes."""
 
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from core import config
@@ -36,7 +36,7 @@ def inicializar_bd() -> int:
     """Inicializa y migra la base de datos. Respalda antes si va a migrar."""
     ruta = _ruta_bd()
     if ruta.exists() and ruta.stat().st_size > 0:
-        with sqlite3.connect(ruta) as conn_check:
+        with closing(sqlite3.connect(ruta)) as conn_check:
             version_actual = obtener_version(conn_check)
         if version_actual < VERSION_ACTUAL:
             crear_respaldo(ruta_origen=ruta, motivo=f"pre_v{VERSION_ACTUAL}")

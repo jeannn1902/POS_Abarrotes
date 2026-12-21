@@ -1201,19 +1201,28 @@ class VentanaPOS(ctk.CTk):
 
 
     def cobrar_venta(self, event=None):
-        if not self.lineas_ticket: 
+        if not self.lineas_ticket:
             return messagebox.showwarning("Vacio", "No hay productos.")
-        
+
+        if obtener_turno_actual() is None:
+            abrir = messagebox.askyesno(
+                "Turno cerrado",
+                "No hay un turno de caja abierto.\n¿Deseas abrir un turno ahora para poder cobrar?",
+            )
+            if abrir:
+                self.modal_abrir_turno()
+            return
+
         total_a_pagar = sum((item["importe"] for item in self.lineas_ticket), Decimal("0.00"))
 
         try:
             efectivo = parse_pesos(self.entrada_efectivo.get().replace("$", "").replace(",", "").strip() or 0)
-        except ValueError: 
+        except ValueError:
             return messagebox.showerror("Error", "Efectivo inválido.")
-        
-        if efectivo < total_a_pagar: 
+
+        if efectivo < total_a_pagar:
             return messagebox.showerror("Insuficiente", "Efectivo menor al total.")
-        
+
         self.modal_confirmacion_cobro(total_a_pagar, efectivo, efectivo - total_a_pagar)
 
 

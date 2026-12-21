@@ -1,6 +1,5 @@
 """Gestión del catálogo de productos."""
 
-import sqlite3
 from decimal import Decimal
 
 from core.db import conectar
@@ -66,17 +65,34 @@ def agregar_producto(codigo, nombre, precio_compra, precio_venta, stock) -> dict
     codigo, nombre, compra, venta, existencia = _validar_producto(
         codigo, nombre, precio_compra, precio_venta, stock
     )
-    try:
-        with conectar() as conexion:
+    compra_centavos = a_centavos(compra)
+    venta_centavos = a_centavos(venta)
+
+    with conectar() as conexion:
+        existente = conexion.execute(
+            "SELECT activo FROM productos WHERE codigo = ?",
+            (codigo,),
+        ).fetchone()
+
+        if existente is not None:
+            if int(existente["activo"]) == 1:
+                raise ProductoDuplicado(f"Ya existe un producto con el código '{codigo}'.")
+            conexion.execute(
+                """
+                UPDATE productos
+                SET nombre = ?, precio_compra = ?, precio_venta = ?, stock = ?, activo = 1
+                WHERE codigo = ?
+                """,
+                (nombre, compra_centavos, venta_centavos, existencia, codigo),
+            )
+        else:
             conexion.execute(
                 """
                 INSERT INTO productos (codigo, nombre, precio_compra, precio_venta, stock, activo)
                 VALUES (?, ?, ?, ?, ?, 1)
                 """,
-                (codigo, nombre, a_centavos(compra), a_centavos(venta), existencia),
+                (codigo, nombre, compra_centavos, venta_centavos, existencia),
             )
-    except sqlite3.IntegrityError:
-        raise ProductoDuplicado(f"Ya existe un producto con el código '{codigo}'.") from None
 
     return {
         "codigo": codigo,

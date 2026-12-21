@@ -78,3 +78,18 @@ def test_eliminar_producto_existente():
 def test_error_al_eliminar_inexistente():
     with pytest.raises(ProductoNoEncontrado):
         eliminar_producto("999999999")
+
+
+def test_reactivar_producto_eliminado():
+    agregar_producto("777", "Sabritas Original", 12.0, 18.0, 5)
+    eliminar_producto("777")
+    assert buscar_por_codigo("777") is None
+
+    reactivado = agregar_producto("777", "Sabritas Adobadas", 13.0, 20.0, 10)
+    assert reactivado["activo"] is True
+    assert reactivado["nombre"] == "Sabritas Adobadas"
+    assert reactivado["stock"] == 10
+
+    guardado = buscar_por_codigo("777")
+    assert guardado is not None
+    assert guardado["precio_venta"] == Decimal("20.00")
