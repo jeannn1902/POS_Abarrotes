@@ -11,6 +11,12 @@ from tkinter import messagebox, ttk
 
 import customtkinter as ctk
 
+from core.caja import (
+    abrir_turno,
+    cerrar_turno,
+    obtener_turno_actual,
+    resumen_turno_actual,
+)
 from core.config import UMBRAL_STOCK_BAJO
 from core.db import inicializar_bd
 from core.dinero import parse_pesos
@@ -676,33 +682,144 @@ class VentanaPOS(ctk.CTk):
         for fila in self.tabla_corte.get_children():
             self.tabla_corte.delete(fila)
 
-        ventas = cargar_ventas()
-        total_acumulado = Decimal("0.00")
-        num_tickets = len(ventas)
-        
+        resumen = resumen_turno_actual()
+        if resumen is None:
+            ventas = cargar_ventas()
+            self.btn_generar_corte.configure(
+                text="Abrir Turno de Caja",
+                fg_color=COLOR_AZUL,
+                hover_color=COLOR_AZUL_HOVER,
+            )
+            total_acumulado = sum((parse_pesos(v.get("total", 0)) for v in ventas), Decimal("0.00"))
+            num_tickets = len(ventas)
+        else:
+            ventas = resumen["ventas"]
+            self.btn_generar_corte.configure(
+                text="Realizar Arqueo / Corte de Caja",
+                fg_color=COLOR_VERDE,
+                hover_color=COLOR_VERDE_HOVER,
+            )
+            total_acumulado = resumen["total_ventas"]
+            num_tickets = resumen["num_tickets"]
+
         for v in ventas:
             monto_total = parse_pesos(v.get("total", 0))
             monto_efectivo = parse_pesos(v.get("efectivo", 0))
             monto_cambio = parse_pesos(v.get("cambio", 0))
-            total_acumulado += monto_total
             lista_prods = v.get("productos", v.get("items", v.get("carrito", [])))
             num_items = sum(int(item.get("cantidad", 1)) for item in lista_prods)
-            self.tabla_corte.insert("", "0", values=(f"#{v.get('id_venta', '---')}", v.get("fecha", "N/A"), f"{num_items} pzs", f"${monto_total:.2f}", f"${monto_efectivo:.2f}", f"${monto_cambio:.2f}"))
-            
+            self.tabla_corte.insert(
+                "",
+                "0",
+                values=(
+                    f"#{v.get('id_venta', '---')}",
+                    v.get("fecha", "N/A"),
+                    f"{num_items} pzs",
+                    f"${monto_total:.2f}",
+                    f"${monto_efectivo:.2f}",
+                    f"${monto_cambio:.2f}",
+                ),
+            )
+
         promedio = (total_acumulado / num_tickets) if num_tickets > 0 else Decimal("0.00")
         self.lbl_kpi_total_ventas.configure(text=f"${total_acumulado:.2f}")
         self.lbl_kpi_num_ventas.configure(text=str(num_tickets))
         self.lbl_kpi_ticket_prom.configure(text=f"${promedio:.2f}")
 
-
     def realizar_corte_caja(self):
-        ventas = cargar_ventas()
-        if not ventas:
-            messagebox.showinfo("Corte de Caja", "No hay ventas registradas.")
+        if obtener_turno_actual() is None:
+            self.modal_abrir_turno()
+        else:
+            self.modal_cerrar_turno()
+
+    def modal_abrir_turno(self):
+        ventana = ctk.CTkToplevel(self)
+        ventana.title("Abrir Turno de Caja")
+        ventana.geometry("420x280")
+        ventana.configure(fg_color=COLOR_FONDO)
+        ventana.transient(self)
+        ventana.grab_set()
+
+        ctk.CTkLabel(
+            ventana, text="Apertura de Turno", font=("Segoe UI", 18, "bold"), text_color=COLOR_TEXTO
+        ).pack(anchor="w", padx=20, pady=(18, 10))
+        ctk.CTkLabel(
+            ventana, text="Fondo inicial en caja ($):", font=("Segoe UI", 12)
+        ).pack(anchor="w", padx=20)
+        ent_fondo = ctk.CTkEntry(ventana, placeholder_text="0.00", font=("Segoe UI", 14), height=38)
+        ent_fondo.pack(fill="x", padx=20, pady=(4, 10))
+        ent_notas = ctk.CTkEntry(ventana, placeholder_text="Notas (opcional)", font=("Segoe UI", 13), height=36)
+        ent_notas.pack(fill="x", padx=20, pady=(0, 14))
+
+        def confirmar(event=None):
+            try:
+                fondo = parse_pesos(ent_fondo.get().strip() or 0)
+                abrir_turno(fondo, notas=ent_notas.get().strip())
+                ventana.destroy()
+                self.cargar_pantalla_corte()
+                messagebox.showinfo("Turno abierto", f"Turno iniciado con fondo de ${fondo:.2f}.")
+            except ValueError as e:
+                messagebox.showerror("Error", str(e), parent=ventana)
+
+        ctk.CTkButton(
+            ventana, text="Abrir Turno", command=confirmar, height=40,
+            fg_color=COLOR_AZUL, hover_color=COLOR_AZUL_HOVER, font=("Segoe UI", 13, "bold")
+        ).pack(fill="x", padx=20)
+        ent_fondo.focus_set()
+        ventana.bind("<Return>", confirmar)
+
+    def modal_cerrar_turno(self):
+        resumen = resumen_turno_actual()
+        if resumen is None:
             return
-        total = sum((parse_pesos(v.get("total", 0)) for v in ventas), Decimal("0.00"))
-        if messagebox.askyesno("Confirmar Corte", f"Ventas: {len(ventas)}\nIngreso: ${total:.2f}\n¿Cerrar turno?"):
-            messagebox.showinfo("Corte Exitoso", "Arqueo realizado correctamente.")
+
+        turno = resumen["turno"]
+        ventana = ctk.CTkToplevel(self)
+        ventana.title("Corte de Caja")
+        ventana.geometry("460x400")
+        ventana.configure(fg_color=COLOR_FONDO)
+        ventana.transient(self)
+        ventana.grab_set()
+
+        ctk.CTkLabel(
+            ventana, text="Arqueo y Cierre de Turno", font=("Segoe UI", 18, "bold"), text_color=COLOR_TEXTO
+        ).pack(anchor="w", padx=20, pady=(18, 8))
+
+        info = ctk.CTkFrame(ventana, fg_color=COLOR_PANEL_SECUNDARIO, corner_radius=8)
+        info.pack(fill="x", padx=20, pady=(0, 12))
+        ctk.CTkLabel(info, text=f"Fondo inicial: ${turno['fondo_inicial']:.2f}", font=("Segoe UI", 13)).pack(anchor="w", padx=14, pady=(10, 2))
+        ctk.CTkLabel(info, text=f"Ventas del turno ({resumen['num_tickets']} tickets): ${resumen['total_ventas']:.2f}", font=("Segoe UI", 13)).pack(anchor="w", padx=14, pady=2)
+        ctk.CTkLabel(info, text=f"Efectivo esperado: ${resumen['efectivo_esperado']:.2f}", font=("Segoe UI", 14, "bold"), text_color=COLOR_VERDE).pack(anchor="w", padx=14, pady=(4, 10))
+
+        ctk.CTkLabel(ventana, text="Efectivo contado en caja ($):", font=("Segoe UI", 12)).pack(anchor="w", padx=20)
+        ent_contado = ctk.CTkEntry(ventana, placeholder_text="0.00", font=("Segoe UI", 15), height=40)
+        ent_contado.pack(fill="x", padx=20, pady=(4, 10))
+        ent_notas = ctk.CTkEntry(ventana, placeholder_text="Observaciones (opcional)", font=("Segoe UI", 13), height=36)
+        ent_notas.pack(fill="x", padx=20, pady=(0, 14))
+
+        def confirmar(event=None):
+            try:
+                contado = parse_pesos(ent_contado.get().strip())
+                cierre = cerrar_turno(contado, notas=ent_notas.get().strip())
+                dif = cierre["diferencia"]
+                estado_dif = "Cuadrado" if dif == 0 else ("Sobrante" if dif > 0 else "Faltante")
+                ventana.destroy()
+                self.cargar_pantalla_corte()
+                messagebox.showinfo(
+                    "Corte registrado",
+                    f"Esperado: ${cierre['efectivo_esperado']:.2f}\n"
+                    f"Contado:  ${cierre['efectivo_contado']:.2f}\n"
+                    f"Diferencia ({estado_dif}): ${dif:.2f}",
+                )
+            except ValueError as e:
+                messagebox.showerror("Error", str(e), parent=ventana)
+
+        ctk.CTkButton(
+            ventana, text="Confirmar Corte de Caja", command=confirmar, height=42,
+            fg_color=COLOR_VERDE, hover_color=COLOR_VERDE_HOVER, font=("Segoe UI", 13, "bold")
+        ).pack(fill="x", padx=20)
+        ent_contado.focus_set()
+        ventana.bind("<Return>", confirmar)
 
 
     # ==================================================================

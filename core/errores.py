@@ -19,3 +19,11 @@ class StockInsuficiente(ErrorPOS):
 
 class EfectivoInsuficiente(ErrorPOS):
     """El pago recibido es menor que el total de la venta."""
+
+
+class TurnoYaAbierto(ErrorPOS):
+    """Ya existe un turno de caja abierto."""
+
+
+class NoHayTurnoAbierto(ErrorPOS):
+    """Se intentó operar sobre un turno cuando no hay ninguno abierto."""

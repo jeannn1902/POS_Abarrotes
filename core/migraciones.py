@@ -2,7 +2,7 @@
 
 import sqlite3
 
-VERSION_ACTUAL = 2
+VERSION_ACTUAL = 3
 
 
 def obtener_version(conexion: sqlite3.Connection) -> int:
@@ -91,9 +91,32 @@ def _migracion_v2(conexion: sqlite3.Connection) -> None:
     """)
 
 
+def _migracion_v3(conexion: sqlite3.Connection) -> None:
+    conexion.execute("""
+        CREATE TABLE IF NOT EXISTS turnos_caja (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fecha_apertura TEXT NOT NULL,
+            fondo_inicial INTEGER NOT NULL CHECK (fondo_inicial >= 0),
+            fecha_cierre TEXT,
+            total_ventas INTEGER NOT NULL DEFAULT 0 CHECK (total_ventas >= 0),
+            num_tickets INTEGER NOT NULL DEFAULT 0 CHECK (num_tickets >= 0),
+            efectivo_esperado INTEGER,
+            efectivo_contado INTEGER,
+            diferencia INTEGER,
+            notas TEXT NOT NULL DEFAULT '',
+            estado TEXT NOT NULL DEFAULT 'abierto' CHECK (estado IN ('abierto', 'cerrado'))
+        )
+    """)
+    conexion.execute("""
+        CREATE INDEX IF NOT EXISTS idx_turnos_caja_estado
+        ON turnos_caja(estado)
+    """)
+
+
 MIGRACIONES = [
     (1, _migracion_v1),
     (2, _migracion_v2),
+    (3, _migracion_v3),
 ]
 
 
