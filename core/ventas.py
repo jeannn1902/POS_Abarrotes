@@ -4,7 +4,12 @@ from datetime import datetime
 
 from core.db import conectar
 from core.dinero import a_centavos, a_pesos
-from core.errores import EfectivoInsuficiente, ProductoNoEncontrado, StockInsuficiente
+from core.errores import (
+    EfectivoInsuficiente,
+    ProductoNoEncontrado,
+    StockInsuficiente,
+    TurnoRequerido,
+)
 from core.inventario import registrar_movimiento_en_conexion
 
 
@@ -155,13 +160,15 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
         if pago_centavos < total_centavos:
             raise EfectivoInsuficiente("El efectivo es insuficiente.")
 
-        cambio_centavos = pago_centavos - total_centavos
-        id_venta = _siguiente_folio(conexion)
-
         fila_turno = conexion.execute(
             "SELECT id FROM turnos_caja WHERE estado = 'abierto' ORDER BY id DESC LIMIT 1"
         ).fetchone()
-        turno_id = int(fila_turno["id"]) if fila_turno is not None else None
+        if fila_turno is None:
+            raise TurnoRequerido("Debes abrir un turno de caja antes de registrar una venta.")
+        turno_id = int(fila_turno["id"])
+
+        cambio_centavos = pago_centavos - total_centavos
+        id_venta = _siguiente_folio(conexion)
 
         cursor = conexion.execute(
             """

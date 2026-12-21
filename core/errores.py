@@ -27,3 +27,7 @@ class TurnoYaAbierto(ErrorPOS):
 
 class NoHayTurnoAbierto(ErrorPOS):
     """Se intentó operar sobre un turno cuando no hay ninguno abierto."""
+
+
+class TurnoRequerido(ErrorPOS):
+    """Se intentó registrar una venta sin tener un turno de caja abierto."""

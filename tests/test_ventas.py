@@ -2,8 +2,14 @@ from decimal import Decimal
 
 import pytest
 
+from core.caja import abrir_turno
 from core.dinero import a_centavos, a_pesos, parse_pesos
-from core.errores import EfectivoInsuficiente, ProductoNoEncontrado, StockInsuficiente
+from core.errores import (
+    EfectivoInsuficiente,
+    ProductoNoEncontrado,
+    StockInsuficiente,
+    TurnoRequerido,
+)
 from core.productos import agregar_producto, buscar_por_codigo
 from core.ventas import cargar_ventas, procesar_venta
 
@@ -13,6 +19,7 @@ def inventario_base():
     agregar_producto("111", "Coca Cola", 15.0, 20.0, 10)
     agregar_producto("222", "Gansito", 15.0, 22.0, 5)
     agregar_producto("333", "Mazapán", 5.0, 8.0, 2)
+    abrir_turno(100.0)
 
 
 def test_venta_exitosa_precio_real_y_cambio(inventario_base):
@@ -86,6 +93,12 @@ def test_cargar_ventas_devuelve_historial(inventario_base):
     assert ventas[1]["id_venta"] == t2["id_venta"]
     assert ventas[1]["productos"][0]["cantidad"] == 2
     assert ventas[1]["productos"][0]["importe"] == Decimal("44.00")
+
+
+def test_venta_sin_turno_abierto_lanza_error():
+    agregar_producto("999", "Pan", 5.0, 10.0, 5)
+    with pytest.raises(TurnoRequerido):
+        procesar_venta([{"codigo": "999", "cantidad": 1}], 20.0)
 
 
 def test_redondeo_half_up():

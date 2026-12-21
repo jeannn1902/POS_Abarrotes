@@ -1,3 +1,4 @@
+from core.caja import abrir_turno
 from core.inventario import listar_movimientos, registrar_movimiento
 from core.productos import agregar_producto, buscar_por_codigo
 from core.ventas import procesar_venta
@@ -19,6 +20,7 @@ def test_registrar_movimiento_crea_bitacora():
 
 def test_venta_registra_movimiento_en_bitacora():
     agregar_producto("200", "Leche", 18.0, 26.0, 8)
+    abrir_turno(100.0)
     ticket = procesar_venta([{"codigo": "200", "cantidad": 2}], 60.0)
 
     movs = listar_movimientos("200")
