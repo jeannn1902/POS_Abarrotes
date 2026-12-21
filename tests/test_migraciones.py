@@ -4,7 +4,7 @@ from core.db import conectar
 from core.migraciones import VERSION_ACTUAL, obtener_version
 
 
-def test_esquema_actualizado_a_v2():
+def test_esquema_actualizado_a_v4():
     with conectar() as conn:
         assert obtener_version(conn) == VERSION_ACTUAL
         tablas = {
@@ -20,6 +20,9 @@ def test_esquema_actualizado_a_v2():
 
         cols_det = {fila[1] for fila in conn.execute("PRAGMA table_info(detalle_venta)").fetchall()}
         assert "costo_unitario" in cols_det
+
+        cols_ventas = {fila[1] for fila in conn.execute("PRAGMA table_info(ventas)").fetchall()}
+        assert "turno_id" in cols_ventas
 
 
 def test_migracion_idempotente(bd_temporal):

@@ -2,7 +2,7 @@
 
 import sqlite3
 
-VERSION_ACTUAL = 3
+VERSION_ACTUAL = 4
 
 
 def obtener_version(conexion: sqlite3.Connection) -> int:
@@ -113,10 +113,22 @@ def _migracion_v3(conexion: sqlite3.Connection) -> None:
     """)
 
 
+def _migracion_v4(conexion: sqlite3.Connection) -> None:
+    if "turno_id" not in _columnas_tabla(conexion, "ventas"):
+        conexion.execute(
+            "ALTER TABLE ventas ADD COLUMN turno_id INTEGER REFERENCES turnos_caja(id)"
+        )
+    conexion.execute("""
+        CREATE INDEX IF NOT EXISTS idx_ventas_turno_id
+        ON ventas(turno_id)
+    """)
+
+
 MIGRACIONES = [
     (1, _migracion_v1),
     (2, _migracion_v2),
     (3, _migracion_v3),
+    (4, _migracion_v4),
 ]
 
 

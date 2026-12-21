@@ -17,6 +17,7 @@ def _siguiente_folio(conexion) -> str:
 def cargar_ventas(
     fecha_inicio: str | None = None,
     fecha_fin: str | None = None,
+    turno_id: int | None = None,
 ) -> list[dict]:
     """Devuelve el historial de ventas y sus renglones en una sola consulta (sin N+1)."""
     condiciones = []
@@ -27,6 +28,9 @@ def cargar_ventas(
     if fecha_fin:
         condiciones.append("v.fecha <= ?")
         params.append(fecha_fin)
+    if turno_id is not None:
+        condiciones.append("v.turno_id = ?")
+        params.append(int(turno_id))
 
     where = f"WHERE {' AND '.join(condiciones)}" if condiciones else ""
     sql = f"""
@@ -37,6 +41,7 @@ def cargar_ventas(
             v.total,
             v.efectivo,
             v.cambio,
+            v.turno_id,
             d.codigo,
             d.nombre,
             d.cantidad,
@@ -62,6 +67,7 @@ def cargar_ventas(
                 "total": a_pesos(f["total"]),
                 "efectivo": a_pesos(f["efectivo"]),
                 "cambio": a_pesos(f["cambio"]),
+                "turno_id": f["turno_id"],
                 "productos": [],
             }
         if f["codigo"] is not None:
@@ -152,12 +158,17 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
         cambio_centavos = pago_centavos - total_centavos
         id_venta = _siguiente_folio(conexion)
 
+        fila_turno = conexion.execute(
+            "SELECT id FROM turnos_caja WHERE estado = 'abierto' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        turno_id = int(fila_turno["id"]) if fila_turno is not None else None
+
         cursor = conexion.execute(
             """
-            INSERT INTO ventas (id_venta, fecha, total, efectivo, cambio)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO ventas (id_venta, fecha, total, efectivo, cambio, turno_id)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (id_venta, fecha, total_centavos, pago_centavos, cambio_centavos),
+            (id_venta, fecha, total_centavos, pago_centavos, cambio_centavos, turno_id),
         )
         venta_id = cursor.lastrowid
 
@@ -206,4 +217,5 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
             }
             for d in detalles
         ],
+        "turno_id": turno_id,
     }

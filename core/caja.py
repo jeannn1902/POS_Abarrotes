@@ -71,7 +71,7 @@ def resumen_turno_actual() -> dict | None:
     if turno is None:
         return None
 
-    ventas = cargar_ventas(fecha_inicio=turno["fecha_apertura"])
+    ventas = cargar_ventas(turno_id=turno["id"])
     total_ventas = sum((v["total"] for v in ventas), Decimal("0.00"))
     num_tickets = len(ventas)
     ticket_promedio = (total_ventas / num_tickets) if num_tickets > 0 else Decimal("0.00")

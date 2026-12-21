@@ -1,4 +1,3 @@
-import time
 from decimal import Decimal
 
 import pytest
@@ -52,8 +51,6 @@ def test_cierre_con_faltante_y_sobrante():
     procesar_venta([{"codigo": "222", "cantidad": 1}], 50.0)
     c1 = cerrar_turno(120.0)
     assert c1["diferencia"] == Decimal("-5.00")
-
-    time.sleep(1.1)
 
     # Sobrante
     abrir_turno(100.0)
