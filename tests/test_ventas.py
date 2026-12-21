@@ -11,7 +11,7 @@ from core.errores import (
     TurnoRequerido,
 )
 from core.productos import agregar_producto, buscar_por_codigo
-from core.ventas import cargar_ventas, procesar_venta
+from core.ventas import cancelar_venta, cargar_ventas, procesar_venta
 
 
 @pytest.fixture
@@ -105,3 +105,28 @@ def test_redondeo_half_up():
     assert a_centavos("10.005") == 1001
     assert a_pesos(1001) == Decimal("10.01")
     assert parse_pesos("$1,250.50") == Decimal("1250.50")
+
+
+def test_cancelar_venta_devuelve_stock_y_se_excluye_de_activas(inventario_base):
+    ticket = procesar_venta([{"codigo": "111", "cantidad": 3}], 100.0)
+    assert buscar_por_codigo("111")["stock"] == 7
+
+    cancelada = cancelar_venta(ticket["id_venta"], motivo="Cliente devolvió")
+    assert cancelada["estado"] == "cancelada"
+    assert buscar_por_codigo("111")["stock"] == 10
+
+    assert cargar_ventas() == []
+    todas = cargar_ventas(incluir_canceladas=True)
+    assert len(todas) == 1
+    assert todas[0]["estado"] == "cancelada"
+    assert todas[0]["motivo_cancelacion"] == "Cliente devolvió"
+
+
+def test_cancelar_venta_inexistente_o_repetida_lanza_error(inventario_base):
+    with pytest.raises(ValueError, match="No se encontró"):
+        cancelar_venta("999999")
+
+    ticket = procesar_venta([{"codigo": "222", "cantidad": 1}], 50.0)
+    cancelar_venta(ticket["id_venta"])
+    with pytest.raises(ValueError, match="ya está cancelada"):
+        cancelar_venta(ticket["id_venta"])

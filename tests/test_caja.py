@@ -11,7 +11,7 @@ from core.caja import (
 )
 from core.errores import NoHayTurnoAbierto, TurnoYaAbierto
 from core.productos import agregar_producto
-from core.ventas import procesar_venta
+from core.ventas import cancelar_venta, procesar_venta
 
 
 def test_abrir_turno_y_evitar_duplicado():
@@ -67,3 +67,17 @@ def test_cierre_con_faltante_y_sobrante():
 def test_cerrar_sin_turno_abierto():
     with pytest.raises(NoHayTurnoAbierto):
         cerrar_turno(0)
+
+
+def test_corte_excluye_ventas_canceladas():
+    agregar_producto("111", "Coca Cola", 15.0, 20.0, 10)
+    abrir_turno(100.0)
+    t1 = procesar_venta([{"codigo": "111", "cantidad": 2}], 50.0)  # $40.00
+    procesar_venta([{"codigo": "111", "cantidad": 1}], 20.0)  # $20.00
+
+    cancelar_venta(t1["id_venta"], motivo="Error de cobro")
+
+    resumen = resumen_turno_actual()
+    assert resumen["num_tickets"] == 1
+    assert resumen["total_ventas"] == Decimal("20.00")
+    assert resumen["efectivo_esperado"] == Decimal("120.00")

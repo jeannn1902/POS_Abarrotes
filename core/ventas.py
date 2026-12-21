@@ -23,10 +23,13 @@ def cargar_ventas(
     fecha_inicio: str | None = None,
     fecha_fin: str | None = None,
     turno_id: int | None = None,
+    incluir_canceladas: bool = False,
 ) -> list[dict]:
     """Devuelve el historial de ventas y sus renglones en una sola consulta (sin N+1)."""
     condiciones = []
     params: list = []
+    if not incluir_canceladas:
+        condiciones.append("v.estado = 'activa'")
     if fecha_inicio:
         condiciones.append("v.fecha >= ?")
         params.append(fecha_inicio)
@@ -47,6 +50,9 @@ def cargar_ventas(
             v.efectivo,
             v.cambio,
             v.turno_id,
+            v.estado,
+            v.fecha_cancelacion,
+            v.motivo_cancelacion,
             d.codigo,
             d.nombre,
             d.cantidad,
@@ -73,6 +79,9 @@ def cargar_ventas(
                 "efectivo": a_pesos(f["efectivo"]),
                 "cambio": a_pesos(f["cambio"]),
                 "turno_id": f["turno_id"],
+                "estado": f["estado"],
+                "fecha_cancelacion": f["fecha_cancelacion"],
+                "motivo_cancelacion": f["motivo_cancelacion"],
                 "productos": [],
             }
         if f["codigo"] is not None:
@@ -214,6 +223,7 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
         "total": a_pesos(total_centavos),
         "efectivo": a_pesos(pago_centavos),
         "cambio": a_pesos(cambio_centavos),
+        "estado": "activa",
         "productos": [
             {
                 "codigo": d["codigo"],
@@ -225,4 +235,66 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
             for d in detalles
         ],
         "turno_id": turno_id,
+    }
+
+
+def cancelar_venta(id_venta: str, motivo: str = "") -> dict:
+    """Cancela una venta activa y devuelve su stock al inventario en una sola transacción."""
+    folio = str(id_venta).strip()
+    motivo_limpio = str(motivo).strip()
+    fecha_cancelacion = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    with conectar() as conexion:
+        venta = conexion.execute(
+            "SELECT id, id_venta, total, estado FROM ventas WHERE id_venta = ?",
+            (folio,),
+        ).fetchone()
+        if venta is None:
+            raise ValueError(f"No se encontró la venta '{folio}'.")
+        if venta["estado"] == "cancelada":
+            raise ValueError(f"La venta #{folio} ya está cancelada.")
+
+        venta_pk = int(venta["id"])
+        conexion.execute(
+            """
+            UPDATE ventas
+            SET estado = 'cancelada', fecha_cancelacion = ?, motivo_cancelacion = ?
+            WHERE id = ?
+            """,
+            (fecha_cancelacion, motivo_limpio, venta_pk),
+        )
+
+        renglones = conexion.execute(
+            """
+            SELECT codigo, cantidad
+            FROM detalle_venta
+            WHERE venta_id = ? AND codigo != 'VARIOS'
+            """,
+            (venta_pk,),
+        ).fetchall()
+
+        cantidades: dict[str, int] = {}
+        for r in renglones:
+            cod = r["codigo"]
+            cantidades[cod] = cantidades.get(cod, 0) + int(r["cantidad"])
+
+        motivo_mov = f"Cancelación Ticket #{folio}"
+        if motivo_limpio:
+            motivo_mov = f"{motivo_mov} ({motivo_limpio})"
+
+        for codigo, cantidad_total in cantidades.items():
+            registrar_movimiento_en_conexion(
+                conexion,
+                codigo,
+                cantidad_total,
+                tipo="cancelacion",
+                motivo=motivo_mov,
+            )
+
+    return {
+        "id_venta": venta["id_venta"],
+        "estado": "cancelada",
+        "fecha_cancelacion": fecha_cancelacion,
+        "motivo_cancelacion": motivo_limpio,
+        "total": a_pesos(venta["total"]),
     }
