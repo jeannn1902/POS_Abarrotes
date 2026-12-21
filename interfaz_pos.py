@@ -14,6 +14,7 @@ import customtkinter as ctk
 from core.caja import (
     abrir_turno,
     cerrar_turno,
+    listar_cortes,
     obtener_turno_actual,
     resumen_turno_actual,
 )
@@ -658,8 +659,10 @@ class VentanaPOS(ctk.CTk):
         self.frame_top_corte.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(self.frame_top_corte, text="Historial de Ventas Registradas", font=("Segoe UI", 16, "bold"), text_color=COLOR_TEXTO).grid(row=0, column=0, sticky="w")
+        self.btn_historial_cortes = ctk.CTkButton(self.frame_top_corte, text="Historial de Cortes", command=self.modal_historial_cortes, height=40, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color=COLOR_ACCION_SECUNDARIA, hover_color=COLOR_ACCION_HOVER, text_color=COLOR_TEXTO, border_width=1, border_color=COLOR_BORDE,)
+        self.btn_historial_cortes.grid(row=0, column=1, sticky="e", padx=(0, 10))
         self.btn_generar_corte = ctk.CTkButton(self.frame_top_corte, text="Realizar Arqueo / Corte de Caja", command=self.realizar_corte_caja, height=40, corner_radius=10, font=("Segoe UI", 13, "bold"), fg_color=COLOR_VERDE, hover_color=COLOR_VERDE_HOVER)
-        self.btn_generar_corte.grid(row=0, column=1, sticky="e")
+        self.btn_generar_corte.grid(row=0, column=2, sticky="e")
 
         self.frame_tree_corte = ctk.CTkFrame(self.frame_panel_corte, fg_color="transparent")
         self.frame_tree_corte.grid(row=1, column=0, sticky="nsew", padx=20, pady=(0, 15))
@@ -822,6 +825,92 @@ class VentanaPOS(ctk.CTk):
         ventana.bind("<Return>", confirmar)
 
 
+    def modal_historial_cortes(self):
+        cortes = listar_cortes(limite=50)
+        if not cortes:
+            messagebox.showinfo("Historial de Cortes", "Aún no hay turnos cerrados.")
+            return
+
+        ventana = ctk.CTkToplevel(self)
+        ventana.title("Historial de Cortes de Caja")
+        ventana.geometry("980x480")
+        ventana.configure(fg_color=COLOR_FONDO)
+        ventana.transient(self)
+        ventana.grab_set()
+
+        ctk.CTkLabel(
+            ventana,
+            text="Últimos cortes de caja",
+            font=("Segoe UI", 20, "bold"),
+            text_color=COLOR_TEXTO,
+        ).pack(anchor="w", padx=20, pady=(18, 10))
+
+        frame_tabla = ctk.CTkFrame(ventana, fg_color=COLOR_PANEL, corner_radius=12)
+        frame_tabla.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        frame_tabla.grid_columnconfigure(0, weight=1)
+        frame_tabla.grid_rowconfigure(0, weight=1)
+
+        columnas = (
+            "id",
+            "apertura",
+            "cierre",
+            "tickets",
+            "ventas",
+            "esperado",
+            "contado",
+            "diferencia",
+        )
+        tabla = ttk.Treeview(frame_tabla, columns=columnas, show="headings")
+        encabezados = [
+            ("id", "TURNO", 75, "center"),
+            ("apertura", "APERTURA", 150, "center"),
+            ("cierre", "CIERRE", 150, "center"),
+            ("tickets", "TICKETS", 80, "center"),
+            ("ventas", "VENTAS", 110, "e"),
+            ("esperado", "ESPERADO", 110, "e"),
+            ("contado", "CONTADO", 110, "e"),
+            ("diferencia", "DIFERENCIA", 115, "e"),
+        ]
+        for col, texto, ancho, ancla in encabezados:
+            tabla.heading(col, text=texto, anchor=ancla)
+            tabla.column(col, width=ancho, minwidth=70, anchor=ancla, stretch=(col in ("apertura", "cierre")))
+
+        tabla.tag_configure("sobrante", foreground=COLOR_VERDE)
+        tabla.tag_configure("faltante", foreground=COLOR_ROJO)
+
+        scroll = ttk.Scrollbar(frame_tabla, orient="vertical", command=tabla.yview)
+        tabla.configure(yscrollcommand=scroll.set)
+        tabla.grid(row=0, column=0, sticky="nsew", padx=(10, 0), pady=10)
+        scroll.grid(row=0, column=1, sticky="ns", padx=(0, 10), pady=10)
+
+        for c in cortes:
+            dif = c["diferencia"]
+            if dif > 0:
+                etiqueta = ("sobrante",)
+            elif dif < 0:
+                etiqueta = ("faltante",)
+            else:
+                etiqueta = ()
+
+            tabla.insert(
+                "",
+                "end",
+                values=(
+                    f"#{c['id']}",
+                    c["fecha_apertura"],
+                    c["fecha_cierre"] or "—",
+                    c["num_tickets"],
+                    f"${c['total_ventas']:.2f}",
+                    f"${c['efectivo_esperado']:.2f}",
+                    f"${c['efectivo_contado']:.2f}",
+                    f"${dif:.2f}",
+                ),
+                tags=etiqueta,
+            )
+
+        ventana.bind("<Escape>", lambda e: ventana.destroy())
+
+
     # ==================================================================
     # LÓGICA DEL MÓDULO DE PRODUCTOS
     # ==================================================================
@@ -935,18 +1024,36 @@ class VentanaPOS(ctk.CTk):
 
     def mostrar_modulo(self, nombre_modulo):
         self.modulo_actual = nombre_modulo
-        modulos = {"ventas": self.frame_ventas, "productos": self.frame_productos_modulo, "inventario": self.frame_inventario_modulo, "corte": self.frame_corte_modulo}
-        for frame in modulos.values(): frame.grid_forget()
+        modulos = {
+            "ventas": self.frame_ventas,
+            "productos": self.frame_productos_modulo,
+            "inventario": self.frame_inventario_modulo,
+            "corte": self.frame_corte_modulo,
+        }
+        for frame in modulos.values():
+            frame.grid_forget()
         for modulo, boton in self.botones_nav.items():
             if modulo == nombre_modulo:
-                boton.configure(fg_color=COLOR_AZUL, text_color="#FFFFFF")
+                boton.configure(
+                    fg_color=COLOR_AZUL,
+                    hover_color=COLOR_AZUL,
+                    text_color="#FFFFFF",
+                )
             else:
-                boton.configure(fg_color="transparent", text_color=COLOR_TEXTO_SECUNDARIO)
+                boton.configure(
+                    fg_color="transparent",
+                    hover_color=COLOR_PANEL_SECUNDARIO,
+                    text_color=COLOR_TEXTO_SECUNDARIO,
+                )
         modulos[nombre_modulo].grid(row=0, column=0, sticky="nsew")
-        if nombre_modulo == "ventas": self.entrada_codigo.focus_set()
-        elif nombre_modulo == "productos": self.cargar_tabla_inventario()
-        elif nombre_modulo == "inventario": self.cargar_pantalla_inventario()
-        elif nombre_modulo == "corte": self.cargar_pantalla_corte()
+        if nombre_modulo == "ventas":
+            self.entrada_codigo.focus_set()
+        elif nombre_modulo == "productos":
+            self.cargar_tabla_inventario()
+        elif nombre_modulo == "inventario":
+            self.cargar_pantalla_inventario()
+        elif nombre_modulo == "corte":
+            self.cargar_pantalla_corte()
 
 
     # ==================================================================
