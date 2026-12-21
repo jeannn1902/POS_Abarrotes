@@ -6,6 +6,7 @@ __pycache__/
 # Temporales y respaldos
 *.tmp
 respaldos/
+tickets/
 
 # Datos locales (JSON antiguos y SQLite)
 inventario.json
