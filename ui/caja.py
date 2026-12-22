@@ -1,5 +1,6 @@
 """Módulo de interfaz para [F4] Corte de Caja, turnos, movimientos e historial."""
 
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from tkinter import messagebox, ttk
 
@@ -14,14 +15,13 @@ from core.caja import (
     resumen_turno_actual,
 )
 from core.dinero import parse_pesos
+from core.exportar import formatear_corte, guardar_reporte
 from core.reportes import resumen_utilidad, utilidad_por_producto
 from core.ventas import cancelar_venta, cargar_ventas
+from ui.botones import Boton
+from ui.componentes import crear_banda, ofrecer_impresion
 from ui.tema import (
-    COLOR_ACCION_HOVER,
-    COLOR_ACCION_SECUNDARIA,
     COLOR_AZUL,
-    COLOR_AZUL_HOVER,
-    COLOR_BORDE,
     COLOR_BORDE_SUAVE,
     COLOR_FONDO,
     COLOR_NARANJA,
@@ -31,12 +31,12 @@ from ui.tema import (
     COLOR_TEXTO,
     COLOR_TEXTO_SECUNDARIO,
     COLOR_VERDE,
-    COLOR_VERDE_HOVER,
 )
 
-COLOR_NARANJA_HOVER = "#C97617"
-COLOR_ROJO_HOVER = "#A5313C"
 ESTILO_TABLA_MODAL = "Caja.Treeview"
+_MESES = (
+    "ENERO FEBRERO MARZO ABRIL MAYO JUNIO JULIO AGOSTO SEPTIEMBRE OCTUBRE NOVIEMBRE DICIEMBRE"
+).split()
 
 
 def _pesos(importe: Decimal) -> str:
@@ -62,18 +62,6 @@ class CajaMixin:
     # ------------------------------------------------------------------
     # Componentes reutilizables
     # ------------------------------------------------------------------
-    def _crear_boton_caja(self, padre, texto, comando, color, hover, **opciones):
-        ajustes = {
-            "height": 38,
-            "corner_radius": 10,
-            "font": ("Segoe UI", 12, "bold"),
-            "text_color": "#FFFFFF",
-        }
-        ajustes.update(opciones)
-        return ctk.CTkButton(
-            padre, text=texto, command=comando, fg_color=color, hover_color=hover, **ajustes
-        )
-
     def _crear_tarjeta_kpi(self, padre, columna, titulo, color, tamano_valor=27):
         """Crea una tarjeta de indicador y devuelve (etiqueta_titulo, etiqueta_valor)."""
         tarjeta = ctk.CTkFrame(
@@ -122,7 +110,7 @@ class CajaMixin:
         columnas: lista de (id, encabezado, ancho, alineación, se_estira).
         """
         estilo = ttk.Style(self)
-        estilo.configure(ESTILO_TABLA_MODAL, rowheight=34, font=("Segoe UI", 12))
+        estilo.configure(ESTILO_TABLA_MODAL, rowheight=36, font=("Segoe UI", 13))
         estilo.configure(f"{ESTILO_TABLA_MODAL}.Heading", font=("Segoe UI", 11, "bold"))
 
         marco = ctk.CTkFrame(padre, fg_color=COLOR_PANEL, corner_radius=12)
@@ -169,131 +157,108 @@ class CajaMixin:
     # ------------------------------------------------------------------
     def crear_modulo_corte(self):
         self.frame_corte_modulo = ctk.CTkFrame(self.contenedor_modulos, fg_color="transparent")
-        self.frame_corte_modulo.grid_columnconfigure(0, weight=1)
-        self.frame_corte_modulo.grid_rowconfigure(1, weight=1)
+        modulo = self.frame_corte_modulo
+        modulo.grid_columnconfigure(0, weight=1)
+        modulo.grid_rowconfigure(3, weight=1)
 
-        self.frame_kpis_corte = ctk.CTkFrame(self.frame_corte_modulo, fg_color="transparent")
-        self.frame_kpis_corte.grid(row=0, column=0, sticky="ew", pady=(0, 15))
-        self.frame_kpis_corte.grid_columnconfigure((0, 1, 2), weight=1, uniform="kpi")
+        banda, self.lbl_titulo_corte = crear_banda(modulo, "CORTE DE CAJA")
+        banda.grid(row=0, column=0, sticky="ew")
 
-        self.lbl_titulo_total_ventas, self.lbl_kpi_total_ventas = self._crear_tarjeta_kpi(
-            self.frame_kpis_corte, 0, "TOTAL VENDIDO EN TURNO", COLOR_VERDE
+        barra = ctk.CTkFrame(modulo, fg_color="transparent")
+        barra.grid(row=1, column=0, sticky="ew", pady=8)
+        self.btn_generar_corte = Boton(
+            barra, "Hacer corte", self.realizar_corte_caja, "guardar", "exito"
         )
-        _, self.lbl_kpi_num_ventas = self._crear_tarjeta_kpi(
-            self.frame_kpis_corte, 1, "TICKETS COBRADOS", COLOR_AZUL
+        self.btn_imprimir_corte = Boton(barra, "Imprimir Corte", self.imprimir_corte, "imprimir")
+        self.btn_mov_efectivo = Boton(barra, "Mov. Efectivo", self.modal_movimiento_caja, "corte")
+        self.btn_reporte_utilidad = Boton(
+            barra, "Reporte Utilidad", self.modal_reporte_utilidad, "reporte"
         )
-        _, self.lbl_kpi_ticket_prom = self._crear_tarjeta_kpi(
-            self.frame_kpis_corte, 2, "TICKET PROMEDIO", COLOR_NARANJA
+        self.btn_historial_cortes = Boton(
+            barra, "Historial de Cortes", self.modal_historial_cortes, "historial"
         )
+        for boton in (
+            self.btn_generar_corte,
+            self.btn_imprimir_corte,
+            self.btn_mov_efectivo,
+            self.btn_reporte_utilidad,
+            self.btn_historial_cortes,
+        ):
+            boton.configure(font=("Segoe UI", 13, "bold"))
+            boton.pack(side="left", padx=(0, 8))
 
-        self.frame_panel_corte = ctk.CTkFrame(
-            self.frame_corte_modulo,
+        self.selector_corte = ctk.CTkSegmentedButton(
+            modulo,
+            values=["Resumen del corte", "Tickets"],
+            command=self._mostrar_vista_corte,
+            height=34,
+            font=("Segoe UI", 13, "bold"),
+        )
+        self.selector_corte.set("Resumen del corte")
+        self.selector_corte.grid(row=2, column=0, sticky="w", pady=(0, 6))
+
+        self.frame_resumen_corte = ctk.CTkScrollableFrame(
+            modulo,
             fg_color=COLOR_PANEL,
             corner_radius=12,
             border_width=1,
             border_color=COLOR_BORDE_SUAVE,
         )
-        self.frame_panel_corte.grid(row=1, column=0, sticky="nsew")
-        self.frame_panel_corte.grid_rowconfigure(1, weight=1)
-        self.frame_panel_corte.grid_columnconfigure(0, weight=1)
-
-        self.frame_top_corte = ctk.CTkFrame(self.frame_panel_corte, fg_color="transparent")
-        self.frame_top_corte.grid(row=0, column=0, sticky="ew", padx=20, pady=(16, 10))
-        self.frame_top_corte.grid_columnconfigure(0, weight=1)
-
-        ctk.CTkLabel(
-            self.frame_top_corte,
-            text="Historial de Ventas Registradas",
-            font=("Segoe UI", 16, "bold"),
-            text_color=COLOR_TEXTO,
-        ).grid(row=0, column=0, sticky="w", pady=(0, 8))
-
-        self._crear_barra_acciones_corte()
+        self.frame_resumen_corte.grid_columnconfigure((0, 1), weight=1, uniform="corte")
+        self.frame_tickets_corte = ctk.CTkFrame(
+            modulo,
+            fg_color=COLOR_PANEL,
+            corner_radius=12,
+            border_width=1,
+            border_color=COLOR_BORDE_SUAVE,
+        )
         self._crear_tabla_corte()
+        self._crear_pie_corte()
+        self._mostrar_vista_corte("Resumen del corte")
 
-    def _crear_barra_acciones_corte(self):
-        barra = ctk.CTkFrame(self.frame_top_corte, fg_color="transparent")
-        barra.grid(row=1, column=0, sticky="ew")
-        secundario = {"text_color": COLOR_TEXTO, "border_width": 1, "border_color": COLOR_BORDE}
-
-        self.btn_reporte_utilidad = self._crear_boton_caja(
-            barra,
-            "Reporte Utilidad",
-            self.modal_reporte_utilidad,
-            COLOR_NARANJA,
-            COLOR_NARANJA_HOVER,
-        )
-        self.btn_reimprimir_ticket = self._crear_boton_caja(
-            barra,
-            "Reimprimir Ticket",
-            self.reimprimir_ticket_seleccionado,
-            COLOR_AZUL,
-            COLOR_AZUL_HOVER,
-        )
-        self.btn_mov_efectivo = self._crear_boton_caja(
-            barra,
-            "Mov. Efectivo",
-            self.modal_movimiento_caja,
-            COLOR_ACCION_SECUNDARIA,
-            COLOR_ACCION_HOVER,
-            **secundario,
-        )
-        self.btn_cancelar_venta = self._crear_boton_caja(
-            barra, "Cancelar Ticket", self.modal_cancelar_venta, COLOR_ROJO, COLOR_ROJO_HOVER
-        )
-        for boton in (
-            self.btn_reporte_utilidad,
-            self.btn_reimprimir_ticket,
-            self.btn_mov_efectivo,
-            self.btn_cancelar_venta,
-        ):
-            boton.pack(side="left", padx=(0, 8))
-
-        self.btn_generar_corte = self._crear_boton_caja(
-            barra,
-            "Realizar Arqueo / Corte de Caja",
-            self.realizar_corte_caja,
-            COLOR_VERDE,
-            COLOR_VERDE_HOVER,
-        )
-        self.btn_generar_corte.pack(side="right")
-        self.btn_historial_cortes = self._crear_boton_caja(
-            barra,
-            "Historial de Cortes",
-            self.modal_historial_cortes,
-            COLOR_ACCION_SECUNDARIA,
-            COLOR_ACCION_HOVER,
-            **secundario,
-        )
-        self.btn_historial_cortes.pack(side="right", padx=(0, 8))
+    def _mostrar_vista_corte(self, vista):
+        visible, oculto = self.frame_resumen_corte, self.frame_tickets_corte
+        if vista == "Tickets":
+            visible, oculto = oculto, visible
+        oculto.grid_forget()
+        visible.grid(row=3, column=0, sticky="nsew")
 
     def _crear_tabla_corte(self):
-        self.frame_tree_corte = ctk.CTkFrame(self.frame_panel_corte, fg_color="transparent")
-        self.frame_tree_corte.grid(row=1, column=0, sticky="nsew", padx=20, pady=(0, 15))
-        self.frame_tree_corte.grid_columnconfigure(0, weight=1)
-        self.frame_tree_corte.grid_rowconfigure(0, weight=1)
+        panel = self.frame_tickets_corte
+        panel.grid_columnconfigure(0, weight=1)
+        panel.grid_rowconfigure(1, weight=1)
+
+        acciones = ctk.CTkFrame(panel, fg_color="transparent")
+        acciones.grid(row=0, column=0, columnspan=2, sticky="ew", padx=14, pady=10)
+        self.lbl_alcance_tickets = ctk.CTkLabel(
+            acciones, text="", font=("Segoe UI", 14, "bold"), text_color=COLOR_TEXTO
+        )
+        self.lbl_alcance_tickets.pack(side="left")
+        self.btn_cancelar_venta = Boton(
+            acciones, "Cancelar Ticket", self.modal_cancelar_venta, "cancelar"
+        )
+        self.btn_cancelar_venta.pack(side="right")
+        self.btn_reimprimir_ticket = Boton(
+            acciones, "Reimprimir Ticket", self.reimprimir_ticket_seleccionado, "imprimir"
+        )
+        self.btn_reimprimir_ticket.pack(side="right", padx=8)
 
         columnas = [
             ("id_venta", "TICKET #", 120),
-            ("fecha", "FECHA Y HORA", 230),
+            ("fecha", "FECHA Y HORA", 210),
             ("articulos", "ARTÍCULOS", 120),
             ("total", "TOTAL", 120),
             ("efectivo", "EFECTIVO", 120),
             ("cambio", "CAMBIO", 120),
         ]
-        self.tabla_corte = ttk.Treeview(
-            self.frame_tree_corte, columns=[c[0] for c in columnas], show="headings"
-        )
+        self.tabla_corte = ttk.Treeview(panel, columns=[c[0] for c in columnas], show="headings")
         for col, texto, ancho in columnas:
             self.tabla_corte.heading(col, text=texto)
             self.tabla_corte.column(col, width=ancho, anchor="center")
-
-        scroll = ttk.Scrollbar(
-            self.frame_tree_corte, orient="vertical", command=self.tabla_corte.yview
-        )
+        scroll = ttk.Scrollbar(panel, orient="vertical", command=self.tabla_corte.yview)
         self.tabla_corte.configure(yscrollcommand=scroll.set)
-        self.tabla_corte.grid(row=0, column=0, sticky="nsew")
-        scroll.grid(row=0, column=1, sticky="ns")
+        self.tabla_corte.grid(row=1, column=0, sticky="nsew", padx=(14, 0), pady=(0, 14))
+        scroll.grid(row=1, column=1, sticky="ns", padx=(0, 14), pady=(0, 14))
         self.tabla_corte.bind("<Double-1>", self._doble_clic_tabla_corte)
 
     def _doble_clic_tabla_corte(self, event):
@@ -301,23 +266,150 @@ class CajaMixin:
         if self.tabla_corte.identify_row(event.y):
             self.reimprimir_ticket_seleccionado()
 
+    def _crear_pie_corte(self):
+        pie = ctk.CTkFrame(
+            self.frame_corte_modulo,
+            fg_color=COLOR_PANEL_SECUNDARIO,
+            corner_radius=12,
+            border_width=1,
+            border_color=COLOR_BORDE_SUAVE,
+        )
+        pie.grid(row=4, column=0, sticky="ew", pady=(8, 0))
+        pie.grid_columnconfigure((0, 1, 2, 3), weight=1, uniform="pie")
+
+        def dato(columna, titulo, color):
+            ctk.CTkLabel(
+                pie, text=titulo, font=("Segoe UI", 13, "bold"), text_color=COLOR_TEXTO
+            ).grid(row=0, column=columna, pady=(8, 0))
+            valor = ctk.CTkLabel(pie, text="$0.00", font=("Segoe UI", 28, "bold"), text_color=color)
+            valor.grid(row=1, column=columna, pady=(0, 8))
+            return valor
+
+        self.lbl_kpi_total_ventas = dato(0, "Ventas Totales", COLOR_VERDE)
+        self.lbl_kpi_ganancia = dato(1, "Ganancia del turno", COLOR_VERDE)
+        self.lbl_kpi_num_ventas = dato(2, "Tickets cobrados", COLOR_AZUL)
+        self.lbl_kpi_ticket_prom = dato(3, "Ticket promedio", COLOR_NARANJA)
+
+    def _panel_corte(self, fila, columna, titulo, renglones, total=None, vacio=""):
+        """Bloque del resumen: título, renglones (concepto, valor) y total opcional."""
+        panel = ctk.CTkFrame(self.frame_resumen_corte, fg_color="transparent")
+        panel.grid(row=fila, column=columna, sticky="new", padx=12, pady=8)
+        panel.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(
+            panel, text=titulo, font=("Segoe UI", 19, "bold"), text_color=COLOR_TEXTO
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+
+        if not renglones:
+            ctk.CTkLabel(
+                panel, text=vacio, font=("Segoe UI", 13), text_color=COLOR_TEXTO_SECUNDARIO
+            ).grid(row=1, column=0, sticky="w")
+        for numero, (concepto, valor) in enumerate(renglones, start=1):
+            fondo = "#E3EDFB" if numero % 2 else "#EFF4FA"
+            for col, texto, ancla in ((0, concepto, "w"), (1, valor, "e")):
+                ctk.CTkLabel(
+                    panel,
+                    text=texto,
+                    anchor=ancla,
+                    height=30,
+                    fg_color=fondo,
+                    corner_radius=0,
+                    font=("Segoe UI", 14, "bold" if col else "normal"),
+                    text_color=COLOR_AZUL if col else COLOR_TEXTO,
+                ).grid(row=numero, column=col, sticky="ew", ipadx=8, pady=1)
+        if total is not None:
+            ctk.CTkLabel(
+                panel,
+                text=f"Total:  {_pesos(total)}",
+                font=("Segoe UI", 17, "bold"),
+                text_color=COLOR_VERDE,
+            ).grid(row=len(renglones) + 2, column=0, columnspan=2, sticky="e", pady=(4, 0))
+
+    def _cargar_resumen_corte(self, resumen):
+        for hijo in self.frame_resumen_corte.winfo_children():
+            hijo.destroy()
+        if resumen is None:
+            ctk.CTkLabel(
+                self.frame_resumen_corte,
+                text="No hay un turno abierto.\nUsa «Abrir Turno» para comenzar.",
+                font=("Segoe UI", 17, "bold"),
+                text_color=COLOR_TEXTO_SECUNDARIO,
+            ).grid(row=0, column=0, columnspan=2, pady=60)
+            return
+
+        fondo = resumen["turno"]["fondo_inicial"]
+        entradas = resumen["total_entradas"]
+        salidas = resumen["total_salidas"]
+
+        def motivos(tipo):
+            return [
+                (m["motivo"] or f"{tipo.capitalize()} sin motivo", _pesos(m["monto"]))
+                for m in resumen["movimientos"]
+                if m["tipo"] == tipo
+            ]
+
+        self._panel_corte(
+            0,
+            0,
+            "Entradas de Efectivo",
+            [("Dinero inicial en caja", _pesos(fondo)), *motivos("entrada")],
+            fondo + entradas,
+        )
+        self._panel_corte(
+            0,
+            1,
+            "Dinero en Caja",
+            [
+                ("Fondo inicial", _pesos(fondo)),
+                ("Ventas en efectivo  (+)", _pesos(resumen["total_ventas"])),
+                ("Entradas  (+)", _pesos(entradas)),
+                ("Salidas  (-)", _pesos(salidas)),
+            ],
+            resumen["efectivo_esperado"],
+        )
+        self._panel_corte(
+            1,
+            0,
+            "Salidas y Pagos",
+            motivos("salida"),
+            salidas,
+            "Sin salidas en este turno.",
+        )
+        productos = utilidad_por_producto(turno_id=resumen["turno"]["id"])
+        productos.sort(key=lambda p: p["cantidad"], reverse=True)
+        self._panel_corte(
+            1,
+            1,
+            "Productos más vendidos",
+            [(f"{p['nombre']}  × {p['cantidad']}", _pesos(p["ingreso"])) for p in productos[:5]],
+            vacio="Aún no hay ventas en este turno.",
+        )
+
     def cargar_pantalla_corte(self):
         self.tabla_corte.delete(*self.tabla_corte.get_children())
 
         resumen = resumen_turno_actual()
+        hoy = date.today()
+        self.lbl_titulo_corte.configure(
+            text=f"CORTE DEL DÍA {hoy.day:02d} DE {_MESES[hoy.month - 1]} {hoy.year}"
+        )
         if resumen is None:
             ventas = cargar_ventas()
-            total = sum((v["total"] for v in ventas), Decimal("0.00"))
-            titulo_total = "TOTAL HISTÓRICO (SIN TURNO ABIERTO)"
-            texto_boton, color, hover = "Abrir Turno de Caja", COLOR_AZUL, COLOR_AZUL_HOVER
+            total, promedio, tickets = Decimal("0.00"), Decimal("0.00"), 0
+            ganancia = Decimal("0.00")
+            alcance = "Todo el historial (sin turno abierto)"
+            texto_boton, tipo = "Abrir Turno", "primario"
         else:
             ventas = resumen["ventas"]
             total = resumen["total_ventas"]
-            titulo_total = "TOTAL VENDIDO EN TURNO"
-            texto_boton = "Realizar Arqueo / Corte de Caja"
-            color, hover = COLOR_VERDE, COLOR_VERDE_HOVER
+            promedio = resumen["ticket_promedio"]
+            tickets = resumen["num_tickets"]
+            ganancia = resumen_utilidad(turno_id=resumen["turno"]["id"])["utilidad_bruta"]
+            alcance = f"Turno abierto desde {resumen['turno']['fecha_apertura']}"
+            texto_boton, tipo = "Hacer corte", "exito"
 
-        self.btn_generar_corte.configure(text=texto_boton, fg_color=color, hover_color=hover)
+        self.btn_generar_corte.configure(text=texto_boton)
+        self.btn_generar_corte.cambiar_tipo(tipo)
+        self.lbl_alcance_tickets.configure(text=alcance)
 
         # De la más reciente a la más antigua.
         for venta in reversed(ventas):
@@ -335,11 +427,29 @@ class CajaMixin:
                 ),
             )
 
-        promedio = total / len(ventas) if ventas else Decimal("0.00")
-        self.lbl_titulo_total_ventas.configure(text=titulo_total)
         self.lbl_kpi_total_ventas.configure(text=_pesos(total))
-        self.lbl_kpi_num_ventas.configure(text=str(len(ventas)))
+        self.lbl_kpi_ganancia.configure(text=_pesos(ganancia))
+        self.lbl_kpi_num_ventas.configure(text=str(tickets))
         self.lbl_kpi_ticket_prom.configure(text=_pesos(promedio))
+        self._cargar_resumen_corte(resumen)
+
+    def imprimir_corte(self):
+        resumen = resumen_turno_actual()
+        if resumen is None:
+            messagebox.showwarning(
+                "Turno cerrado",
+                "No hay turno abierto. El corte se puede imprimir al momento de cerrarlo.",
+            )
+            return
+        self._guardar_e_imprimir_corte(formatear_corte(resumen))
+
+    def _guardar_e_imprimir_corte(self, texto):
+        try:
+            ruta = guardar_reporte(texto, "corte")
+        except OSError as error:
+            messagebox.showerror("Error al guardar", str(error))
+            return
+        ofrecer_impresion(ruta)
 
     # ------------------------------------------------------------------
     # Turnos y movimientos de efectivo
@@ -372,9 +482,9 @@ class CajaMixin:
             self.cargar_pantalla_corte()
             messagebox.showinfo("Turno abierto", f"Turno iniciado con fondo de {_pesos(fondo)}.")
 
-        self._crear_boton_caja(
-            ventana, "Abrir Turno", confirmar, COLOR_AZUL, COLOR_AZUL_HOVER, height=40
-        ).pack(fill="x", padx=20, pady=(6, 0))
+        Boton(ventana, "Abrir Turno", confirmar, "guardar", "primario", height=40).pack(
+            fill="x", padx=20, pady=(6, 0)
+        )
         ent_fondo.focus_set()
         ventana.bind("<Return>", confirmar)
 
@@ -436,9 +546,9 @@ class CajaMixin:
                 f"{tipo.capitalize()} de {_pesos(monto)} registrada en el turno actual.",
             )
 
-        self._crear_boton_caja(
-            ventana, "Guardar Movimiento", confirmar, COLOR_AZUL, COLOR_AZUL_HOVER, height=40
-        ).pack(fill="x", padx=20, pady=(6, 0))
+        Boton(ventana, "Guardar Movimiento", confirmar, "guardar", "primario", height=40).pack(
+            fill="x", padx=20, pady=(6, 0)
+        )
         ent_monto.focus_set()
         ventana.bind("<Return>", confirmar)
 
@@ -491,6 +601,7 @@ class CajaMixin:
                     parent=ventana,
                 ):
                     return
+                resumen_final = resumen_turno_actual()
                 cierre = cerrar_turno(contado, notas=ent_notas.get().strip())
             except ValueError as e:
                 messagebox.showerror("Error", str(e), parent=ventana)
@@ -505,15 +616,11 @@ class CajaMixin:
                 f"Contado: {_pesos(cierre['efectivo_contado'])}\n"
                 f"Diferencia ({estado}): {_pesos(dif)}",
             )
+            self._guardar_e_imprimir_corte(formatear_corte(resumen_final, contado=contado))
 
-        self._crear_boton_caja(
-            ventana,
-            "Confirmar Corte de Caja",
-            confirmar,
-            COLOR_VERDE,
-            COLOR_VERDE_HOVER,
-            height=42,
-        ).pack(fill="x", padx=20, pady=(6, 0))
+        Boton(ventana, "Confirmar Corte de Caja", confirmar, "guardar", "exito", height=42).pack(
+            fill="x", padx=20, pady=(6, 0)
+        )
         ent_contado.focus_set()
         ventana.bind("<Return>", confirmar)
 
@@ -607,9 +714,9 @@ class CajaMixin:
                 "Venta cancelada", f"El ticket #{folio} fue cancelado y su stock fue restaurado."
             )
 
-        self._crear_boton_caja(
-            ventana, "Confirmar Cancelación", confirmar, COLOR_ROJO, COLOR_ROJO_HOVER, height=40
-        ).pack(fill="x", padx=20, pady=(6, 0))
+        Boton(ventana, "Confirmar Cancelación", confirmar, "cancelar", "peligro", height=40).pack(
+            fill="x", padx=20, pady=(6, 0)
+        )
         ent_motivo.focus_set()
         ventana.bind("<Return>", confirmar)
 

@@ -11,6 +11,8 @@ import customtkinter as ctk
 
 from core.db import inicializar_bd
 from core.respaldos import crear_respaldo
+from ui.botones import Boton
+from ui.busqueda import BusquedaMixin
 from ui.caja import CajaMixin
 from ui.inventario import InventarioMixin
 from ui.productos import ProductosMixin
@@ -39,7 +41,7 @@ from ui.ventas import VentasMixin
 aplicar_tema()
 
 
-class VentanaPOS(CajaMixin, InventarioMixin, ProductosMixin, VentasMixin, ctk.CTk):
+class VentanaPOS(BusquedaMixin, CajaMixin, InventarioMixin, ProductosMixin, VentasMixin, ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("POS_Abarrotes | Punto de Venta")
@@ -69,8 +71,8 @@ class VentanaPOS(CajaMixin, InventarioMixin, ProductosMixin, VentasMixin, ctk.CT
             foreground=COLOR_TEXTO,
             fieldbackground=COLOR_PANEL,
             borderwidth=0,
-            rowheight=54,
-            font=("Segoe UI", 16),
+            rowheight=38,
+            font=("Segoe UI", 15),
         )
         estilo.configure(
             "Treeview.Heading",
@@ -78,8 +80,8 @@ class VentanaPOS(CajaMixin, InventarioMixin, ProductosMixin, VentasMixin, ctk.CT
             foreground=COLOR_TEXTO,
             borderwidth=0,
             relief="flat",
-            padding=(10, 12),
-            font=("Segoe UI", 14, "bold"),
+            padding=(10, 10),
+            font=("Segoe UI", 13, "bold"),
         )
         estilo.map(
             "Treeview",
@@ -244,23 +246,19 @@ class VentanaPOS(CajaMixin, InventarioMixin, ProductosMixin, VentasMixin, ctk.CT
 
         self.botones_nav = {}
         opciones = [
-            ("ventas", "▦  [F1] Ventas"),
-            ("productos", "▤  [F2] Productos"),
-            ("inventario", "▥  [F3] Inventario"),
-            ("corte", "▧  [F4] Corte"),
+            ("ventas", "[F1] Ventas"),
+            ("productos", "[F2] Productos"),
+            ("inventario", "[F3] Inventario"),
+            ("corte", "[F4] Corte"),
         ]
         for modulo, texto in opciones:
-            boton = ctk.CTkButton(
+            boton = Boton(
                 self.frame_nav_top,
-                text=texto,
-                height=34,
-                width=140,
-                corner_radius=10,
+                texto,
+                lambda m=modulo: self.mostrar_modulo(m),
+                modulo,
+                width=150,
                 font=("Segoe UI", 13, "bold"),
-                fg_color="transparent",
-                hover_color=COLOR_PANEL_SECUNDARIO,
-                text_color=COLOR_TEXTO_SECUNDARIO,
-                command=lambda m=modulo: self.mostrar_modulo(m),
             )
             boton.pack(side="left", padx=4)
             self.botones_nav[modulo] = boton
@@ -318,18 +316,12 @@ class VentanaPOS(CajaMixin, InventarioMixin, ProductosMixin, VentasMixin, ctk.CT
         for frame in modulos.values():
             frame.grid_forget()
         for modulo, boton in self.botones_nav.items():
-            if modulo == nombre_modulo:
-                boton.configure(
-                    fg_color=COLOR_AZUL,
-                    hover_color=COLOR_AZUL,
-                    text_color="#FFFFFF",
-                )
-            else:
-                boton.configure(
-                    fg_color="transparent",
-                    hover_color=COLOR_PANEL_SECUNDARIO,
-                    text_color=COLOR_TEXTO_SECUNDARIO,
-                )
+            activo = modulo == nombre_modulo
+            boton.configure(
+                fg_color="#CFE0F7" if activo else "#FFFFFF",
+                border_color=COLOR_AZUL if activo else "#4A6285",
+                text_color=COLOR_AZUL if activo else COLOR_TEXTO,
+            )
         modulos[nombre_modulo].grid(row=0, column=0, sticky="nsew")
         if nombre_modulo == "ventas":
             self.entrada_codigo.focus_set()

@@ -1,263 +1,327 @@
-"""Módulo de interfaz para [F3] Inventario y ajustes manuales de stock."""
+"""Módulo de interfaz para [F3] Inventario: reporte, existencias bajas y movimientos."""
 
-from tkinter import messagebox, ttk
+from datetime import date
+from decimal import Decimal
+from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 
 from core.config import UMBRAL_STOCK_BAJO
-from core.inventario import actualizar_stock
-from core.productos import obtener_todos_los_productos
+from core.exportar import exportar_inventario_csv, formatear_inventario, guardar_reporte
+from core.inventario import actualizar_stock, listar_movimientos
+from core.productos import buscar_por_codigo, obtener_todos_los_productos
+from ui.botones import Boton
+from ui.componentes import crear_banda, ofrecer_impresion
 from ui.tema import (
     COLOR_AZUL,
-    COLOR_AZUL_HOVER,
     COLOR_BORDE,
     COLOR_BORDE_SUAVE,
+    COLOR_CAMPO,
     COLOR_FONDO,
     COLOR_PANEL,
-    COLOR_PANEL_SECUNDARIO,
     COLOR_ROJO,
     COLOR_TEXTO,
     COLOR_TEXTO_SECUNDARIO,
     COLOR_VERDE,
 )
 
+_TITULOS = {
+    "reporte": "REPORTE DE INVENTARIO",
+    "bajos": "PRODUCTOS BAJOS EN INVENTARIO",
+    "movimientos": "REPORTE DE MOVIMIENTOS",
+}
+_COLUMNAS_PRODUCTOS = [
+    ("codigo", "CÓDIGO", 170, "w", False),
+    ("nombre", "DESCRIPCIÓN DEL PRODUCTO", 220, "w", True),
+    ("costo", "COSTO", 110, "e", False),
+    ("venta", "PRECIO VENTA", 175, "e", False),
+    ("stock", "EXISTENCIA", 130, "center", False),
+    ("minimo", "INV. MÍNIMO", 140, "center", False),
+]
+_COLUMNAS_MOVIMIENTOS = [
+    ("fecha", "FECHA", 235, "w", False),
+    ("nombre", "PRODUCTO", 200, "w", True),
+    ("tipo", "TIPO", 120, "w", False),
+    ("cantidad", "CANT.", 80, "center", False),
+    ("quedan", "QUEDAN", 100, "center", False),
+    ("motivo", "MOTIVO", 200, "w", True),
+]
+
 
 class InventarioMixin:
-    """Agrupa la vista de inventario, KPIs y ajuste manual de stock."""
+    """Agrupa la vista de inventario, sus reportes y el ajuste manual de stock."""
 
     def crear_modulo_inventario(self):
-        self.frame_inventario_modulo = ctk.CTkFrame(
-            self.contenedor_modulos, fg_color="transparent"
-        )
-        self.frame_inventario_modulo.grid_columnconfigure(0, weight=1)
-        self.frame_inventario_modulo.grid_rowconfigure(1, weight=1)
+        self.frame_inventario_modulo = ctk.CTkFrame(self.contenedor_modulos, fg_color="transparent")
+        modulo = self.frame_inventario_modulo
+        modulo.grid_columnconfigure(0, weight=1)
+        modulo.grid_rowconfigure(2, weight=1)
+        self.vista_inventario = "reporte"
 
-        self.frame_kpis_inv = ctk.CTkFrame(self.frame_inventario_modulo, fg_color="transparent")
-        self.frame_kpis_inv.grid(row=0, column=0, sticky="ew", pady=(0, 15))
-        self.frame_kpis_inv.grid_columnconfigure((0, 1, 2), weight=1)
+        banda, _ = crear_banda(modulo, "INVENTARIO")
+        banda.grid(row=0, column=0, sticky="ew")
 
-        def crear_tarjeta_kpi(padre, col, titulo, color_valor):
-            frame = ctk.CTkFrame(
-                padre,
-                fg_color=COLOR_PANEL,
-                corner_radius=12,
-                border_width=1,
-                border_color=COLOR_BORDE_SUAVE,
+        barra = ctk.CTkFrame(modulo, fg_color="transparent")
+        barra.grid(row=1, column=0, sticky="ew", pady=8)
+        opciones = [
+            ("Agregar a Inv.", lambda: self.modal_ajustar_stock("entrada"), "entrada"),
+            ("Ajustes", lambda: self.modal_ajustar_stock("salida"), "editar"),
+            ("Productos bajos", lambda: self.cambiar_vista_inventario("bajos"), "salida"),
+            ("Reporte de Inventario", lambda: self.cambiar_vista_inventario("reporte"), "reporte"),
+            (
+                "Reporte de Movimientos",
+                lambda: self.cambiar_vista_inventario("movimientos"),
+                "historial",
+            ),
+        ]
+        for texto, comando, icono in opciones:
+            Boton(barra, texto, comando, icono, font=("Segoe UI", 13, "bold")).pack(
+                side="left", padx=(0, 8)
             )
-            frame.grid(row=0, column=col, sticky="ew", padx=6 if col == 1 else 0)
-            ctk.CTkLabel(
-                frame,
-                text=titulo,
-                font=("Segoe UI", 12, "bold"),
-                text_color=COLOR_TEXTO_SECUNDARIO,
-            ).pack(pady=(14, 2))
-            lbl_val = ctk.CTkLabel(
-                frame,
-                text="0",
-                font=("Segoe UI", 27, "bold"),
-                text_color=color_valor,
-            )
-            lbl_val.pack(pady=(0, 14))
-            return lbl_val
 
-        self.lbl_kpi_total_prods = crear_tarjeta_kpi(
-            self.frame_kpis_inv, 0, "TOTAL DE PRODUCTOS", COLOR_TEXTO
-        )
-        self.lbl_kpi_stock_ok = crear_tarjeta_kpi(
-            self.frame_kpis_inv, 1, "STOCK SUFICIENTE", COLOR_VERDE
-        )
-        self.lbl_kpi_stock_bajo = crear_tarjeta_kpi(
-            self.frame_kpis_inv,
-            2,
-            f"STOCK BAJO / AGOTADO (≤ {UMBRAL_STOCK_BAJO})",
-            COLOR_ROJO,
-        )
-
-        self.frame_panel_inv = ctk.CTkFrame(
-            self.frame_inventario_modulo,
+        panel = ctk.CTkFrame(
+            modulo,
             fg_color=COLOR_PANEL,
             corner_radius=12,
             border_width=1,
             border_color=COLOR_BORDE_SUAVE,
         )
-        self.frame_panel_inv.grid(row=1, column=0, sticky="nsew")
-        self.frame_panel_inv.grid_rowconfigure(1, weight=1)
-        self.frame_panel_inv.grid_columnconfigure(0, weight=1)
+        panel.grid(row=2, column=0, sticky="nsew")
+        panel.grid_columnconfigure(0, weight=1)
+        panel.grid_rowconfigure(3, weight=1)
 
-        self.frame_top_inv_ctrl = ctk.CTkFrame(self.frame_panel_inv, fg_color="transparent")
-        self.frame_top_inv_ctrl.grid(row=0, column=0, sticky="ew", padx=20, pady=(18, 10))
-        self.frame_top_inv_ctrl.grid_columnconfigure(0, weight=1)
+        self.lbl_titulo_inv = ctk.CTkLabel(
+            panel, text="", font=("Segoe UI", 20, "bold"), text_color=COLOR_AZUL
+        )
+        self.lbl_titulo_inv.grid(row=0, column=0, sticky="w", padx=18, pady=(10, 0))
 
+        totales = ctk.CTkFrame(panel, fg_color="transparent")
+        totales.grid(row=1, column=0, sticky="w", padx=18, pady=(2, 6))
+
+        def total(columna, titulo, color):
+            ctk.CTkLabel(
+                totales,
+                text=titulo,
+                font=("Segoe UI", 13, "bold"),
+                text_color=COLOR_TEXTO_SECUNDARIO,
+            ).grid(row=0, column=columna, padx=(0, 60))
+            valor = ctk.CTkLabel(totales, text="0", font=("Segoe UI", 28, "bold"), text_color=color)
+            valor.grid(row=1, column=columna, padx=(0, 60))
+            return valor
+
+        self.lbl_costo_inventario = total(0, "Costo del inventario", COLOR_VERDE)
+        self.lbl_piezas_inventario = total(1, "Piezas en inventario", COLOR_TEXTO)
+        self.lbl_bajos_inventario = total(2, f"Productos bajos (≤ {UMBRAL_STOCK_BAJO})", COLOR_ROJO)
+
+        acciones = ctk.CTkFrame(panel, fg_color="transparent")
+        acciones.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 8))
         self.ent_buscar_ctrl_inv = ctk.CTkEntry(
-            self.frame_top_inv_ctrl,
-            placeholder_text="Filtrar inventario por nombre o código...",
-            font=("Segoe UI", 16),
-            height=44,
-            corner_radius=10,
-            fg_color=COLOR_PANEL_SECUNDARIO,
+            acciones,
+            placeholder_text="Buscar por nombre o código...",
+            font=("Segoe UI", 15),
+            height=40,
+            corner_radius=6,
+            border_width=2,
+            fg_color=COLOR_CAMPO,
             border_color=COLOR_BORDE,
         )
-        self.ent_buscar_ctrl_inv.grid(row=0, column=0, sticky="ew", padx=(0, 15))
-
-        self.btn_ajustar_stock = ctk.CTkButton(
-            self.frame_top_inv_ctrl,
-            text="+/- Entrada / Salida Manual",
-            command=self.modal_ajustar_stock,
-            height=40,
-            corner_radius=10,
-            font=("Segoe UI", 13, "bold"),
-            fg_color=COLOR_AZUL,
-            hover_color=COLOR_AZUL_HOVER,
-        )
-        self.btn_ajustar_stock.grid(row=0, column=1)
-
-        self.frame_tree_ctrl = ctk.CTkFrame(self.frame_panel_inv, fg_color="transparent")
-        self.frame_tree_ctrl.grid(row=1, column=0, sticky="nsew", padx=20, pady=(0, 15))
-        self.frame_tree_ctrl.grid_columnconfigure(0, weight=1)
-        self.frame_tree_ctrl.grid_rowconfigure(0, weight=1)
-
-        cols_ctrl = ("codigo", "nombre", "precio", "stock", "estado")
-        self.tabla_ctrl_inv = ttk.Treeview(
-            self.frame_tree_ctrl, columns=cols_ctrl, show="headings"
-        )
-        encabezados = [
-            ("codigo", "CÓDIGO", 110, "w"),
-            ("nombre", "PRODUCTO", 260, "w"),
-            ("precio", "P. VENTA", 100, "e"),
-            ("stock", "EXISTENCIAS", 100, "center"),
-            ("estado", "ESTADO DE STOCK", 140, "center"),
-        ]
-        for col, texto, ancho, ancla in encabezados:
-            self.tabla_ctrl_inv.heading(col, text=texto)
-            self.tabla_ctrl_inv.column(col, width=ancho, anchor=ancla)
-
-        scroll_ctrl = ttk.Scrollbar(
-            self.frame_tree_ctrl, orient="vertical", command=self.tabla_ctrl_inv.yview
-        )
-        self.tabla_ctrl_inv.configure(yscrollcommand=scroll_ctrl.set)
-        self.tabla_ctrl_inv.grid(row=0, column=0, sticky="nsew")
-        scroll_ctrl.grid(row=0, column=1, sticky="ns")
-
+        self.ent_buscar_ctrl_inv.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.ent_buscar_ctrl_inv.bind(
             "<KeyRelease>",
             lambda e: self.cargar_pantalla_inventario(self.ent_buscar_ctrl_inv.get().strip()),
         )
+        for texto, comando, icono in (
+            ("Modificar Producto", self.modificar_producto_inventario, "editar"),
+            ("Exportar", self.exportar_inventario, "guardar"),
+            ("Imprimir", self.imprimir_inventario, "imprimir"),
+        ):
+            Boton(acciones, texto, comando, icono, height=40, width=100).pack(
+                side="left", padx=(0, 8)
+            )
+
+        marco = ctk.CTkFrame(panel, fg_color="transparent")
+        marco.grid(row=3, column=0, sticky="nsew", padx=14, pady=(0, 12))
+        marco.grid_columnconfigure(0, weight=1)
+        marco.grid_rowconfigure(0, weight=1)
+        self.tabla_ctrl_inv = ttk.Treeview(marco, show="headings")
+        self.tabla_ctrl_inv.tag_configure("bajo", foreground=COLOR_ROJO)
+        scroll = ttk.Scrollbar(marco, orient="vertical", command=self.tabla_ctrl_inv.yview)
+        self.tabla_ctrl_inv.configure(yscrollcommand=scroll.set)
+        self.tabla_ctrl_inv.grid(row=0, column=0, sticky="nsew")
+        scroll.grid(row=0, column=1, sticky="ns")
+        self._configurar_columnas_inventario()
+
+    def _configurar_columnas_inventario(self):
+        movimientos = self.vista_inventario == "movimientos"
+        columnas = _COLUMNAS_MOVIMIENTOS if movimientos else _COLUMNAS_PRODUCTOS
+        self.tabla_ctrl_inv.configure(columns=[c[0] for c in columnas])
+        for col, texto, ancho, ancla, estira in columnas:
+            self.tabla_ctrl_inv.heading(col, text=texto, anchor=ancla)
+            self.tabla_ctrl_inv.column(col, width=ancho, minwidth=70, anchor=ancla, stretch=estira)
+        self.lbl_titulo_inv.configure(text=_TITULOS[self.vista_inventario])
+
+    def cambiar_vista_inventario(self, vista):
+        self.vista_inventario = vista
+        self.tabla_ctrl_inv.delete(*self.tabla_ctrl_inv.get_children())
+        self._configurar_columnas_inventario()
+        self.cargar_pantalla_inventario(self.ent_buscar_ctrl_inv.get().strip())
+
+    def _productos_visibles(self, productos=None):
+        productos = productos if productos is not None else obtener_todos_los_productos()
+        filtro = self.ent_buscar_ctrl_inv.get().strip().casefold()
+        return [
+            p
+            for p in productos
+            if (filtro in p["nombre"].casefold() or filtro in p["codigo"].casefold())
+            and (self.vista_inventario != "bajos" or p["stock"] <= UMBRAL_STOCK_BAJO)
+        ]
 
     def cargar_pantalla_inventario(self, filtro=""):
-        for fila in self.tabla_ctrl_inv.get_children():
-            self.tabla_ctrl_inv.delete(fila)
-
+        # El filtro se lee del buscador; el parámetro se conserva por compatibilidad.
+        self.tabla_ctrl_inv.delete(*self.tabla_ctrl_inv.get_children())
         productos = obtener_todos_los_productos()
-        filtro = filtro.casefold()
-        stock_ok = 0
-        stock_critico = 0
 
-        for p in productos:
-            st = int(p["stock"])
-            if st <= 0:
-                estado = "⚠️ AGOTADO"
-                stock_critico += 1
-            elif st <= UMBRAL_STOCK_BAJO:
-                estado = "⚡ STOCK BAJO"
-                stock_critico += 1
-            else:
-                estado = "✓ NORMAL"
-                stock_ok += 1
+        costo = sum((p["precio_compra"] * p["stock"] for p in productos), Decimal("0.00"))
+        self.lbl_costo_inventario.configure(text=f"${costo:,.2f}")
+        self.lbl_piezas_inventario.configure(text=f"{sum(p['stock'] for p in productos):,}")
+        bajos = sum(1 for p in productos if p["stock"] <= UMBRAL_STOCK_BAJO)
+        self.lbl_bajos_inventario.configure(text=str(bajos))
 
-            nombre = str(p.get("nombre", ""))
-            codigo = str(p.get("codigo", ""))
+        if self.vista_inventario == "movimientos":
+            self._cargar_movimientos()
+            return
 
-            if filtro in nombre.casefold() or filtro in codigo.casefold():
+        for p in self._productos_visibles(productos):
+            self.tabla_ctrl_inv.insert(
+                "",
+                "end",
+                iid=p["codigo"],
+                values=(
+                    p["codigo"],
+                    p["nombre"],
+                    f"${p['precio_compra']:,.2f}",
+                    f"${p['precio_venta']:,.2f}",
+                    p["stock"],
+                    UMBRAL_STOCK_BAJO,
+                ),
+                tags=("bajo",) if p["stock"] <= UMBRAL_STOCK_BAJO else (),
+            )
+
+    def _cargar_movimientos(self):
+        nombres = {
+            p["codigo"]: p["nombre"] for p in obtener_todos_los_productos(incluir_inactivos=True)
+        }
+        filtro = self.ent_buscar_ctrl_inv.get().strip().casefold()
+        for m in listar_movimientos(limite=300):
+            nombre = nombres.get(m["codigo"], m["codigo"])
+            if filtro in nombre.casefold() or filtro in m["codigo"].casefold():
                 self.tabla_ctrl_inv.insert(
                     "",
                     "end",
-                    iid=str(p["codigo"]),
                     values=(
-                        p["codigo"],
-                        p["nombre"],
-                        f"${float(p['precio_venta']):.2f}",
-                        st,
-                        estado,
+                        m["fecha"],
+                        nombre,
+                        m["tipo"].capitalize(),
+                        f"{m['cantidad']:+d}",
+                        m["stock_resultante"],
+                        m["motivo"],
                     ),
                 )
 
-        self.lbl_kpi_total_prods.configure(text=str(len(productos)))
-        self.lbl_kpi_stock_ok.configure(text=str(stock_ok))
-        self.lbl_kpi_stock_bajo.configure(text=str(stock_critico))
-
-    def modal_ajustar_stock(self):
+    def _codigo_inventario_seleccionado(self):
         seleccion = self.tabla_ctrl_inv.selection()
-        if not seleccion:
-            messagebox.showwarning("Selección requerida", "Selecciona un producto de la tabla.")
+        if self.vista_inventario == "movimientos" or not seleccion:
+            messagebox.showwarning(
+                "Selección requerida",
+                "Selecciona un producto en el Reporte de Inventario o en Productos bajos.",
+            )
+            return None
+        return seleccion[0]
+
+    def modificar_producto_inventario(self):
+        codigo = self._codigo_inventario_seleccionado()
+        if codigo is not None:
+            self.editar_producto(codigo)
+
+    def exportar_inventario(self):
+        ruta = filedialog.asksaveasfilename(
+            title="Exportar inventario",
+            defaultextension=".csv",
+            initialfile=f"inventario_{date.today():%Y-%m-%d}.csv",
+            filetypes=[("Excel (CSV)", "*.csv")],
+        )
+        if not ruta:
+            return
+        try:
+            exportar_inventario_csv(self._productos_visibles(), ruta, UMBRAL_STOCK_BAJO)
+        except OSError as error:
+            messagebox.showerror("Error al exportar", str(error))
+            return
+        messagebox.showinfo("Exportado", f"Inventario guardado en:\n{ruta}")
+
+    def imprimir_inventario(self):
+        try:
+            texto = formatear_inventario(self._productos_visibles())
+            ruta = guardar_reporte(texto, "inventario")
+        except OSError as error:
+            messagebox.showerror("Error al guardar", str(error))
+            return
+        ofrecer_impresion(ruta)
+
+    def modal_ajustar_stock(self, tipo="entrada"):
+        codigo = self._codigo_inventario_seleccionado()
+        if codigo is None:
+            return
+        producto = buscar_por_codigo(codigo)
+        if producto is None:
+            messagebox.showerror("No encontrado", "El producto ya no existe.")
             return
 
-        codigo = seleccion[0]
-        valores = self.tabla_ctrl_inv.item(codigo)["values"]
-        nombre, stock_actual = str(valores[1]), int(valores[3])
-
         ventana = ctk.CTkToplevel(self)
-        ventana.title(f"Ajustar Stock - {nombre}")
-        ventana.geometry("460x380")
+        ventana.title(f"Ajustar Stock - {producto['nombre']}")
+        ventana.geometry("460x320")
         ventana.configure(fg_color=COLOR_FONDO)
         ventana.transient(self)
         ventana.grab_set()
 
         ctk.CTkLabel(
-            ventana,
-            text="Ajuste Manual de Inventario",
-            font=("Segoe UI", 18, "bold"),
-            text_color=COLOR_TEXTO,
-        ).pack(padx=20, pady=(20, 4), anchor="w")
-        frame_info = ctk.CTkFrame(ventana, fg_color=COLOR_PANEL_SECUNDARIO, corner_radius=4)
-        frame_info.pack(fill="x", padx=20, pady=(0, 15))
+            ventana, text=producto["nombre"], font=("Segoe UI", 18, "bold"), text_color=COLOR_TEXTO
+        ).pack(padx=20, pady=(18, 2), anchor="w")
         ctk.CTkLabel(
-            frame_info,
-            text=f"Stock Actual: {stock_actual} unidades",
-            font=("Segoe UI", 10, "bold"),
-            text_color=COLOR_AZUL,
-        ).pack(pady=10)
-
-        seg_tipo = ctk.CTkSegmentedButton(
             ventana,
-            values=["+ Entrada (Surtido)", "- Salida (Merma)"],
-            font=("Segoe UI", 10),
+            text=f"Existencia actual: {producto['stock']} piezas",
+            font=("Segoe UI", 14, "bold"),
+            text_color=COLOR_AZUL,
+        ).pack(padx=20, pady=(0, 12), anchor="w")
+
+        entrada, salida = "+ Entrada (Surtido)", "- Salida (Merma)"
+        selector = ctk.CTkSegmentedButton(
+            ventana, values=[entrada, salida], font=("Segoe UI", 13, "bold"), height=36
         )
-        seg_tipo.set("+ Entrada (Surtido)")
-        seg_tipo.pack(fill="x", padx=20, pady=(0, 15))
+        selector.set(entrada if tipo == "entrada" else salida)
+        selector.pack(fill="x", padx=20, pady=(0, 12))
 
         ent_cantidad = ctk.CTkEntry(
-            ventana,
-            placeholder_text="Cantidad. Ej. 10",
-            font=("Segoe UI", 14),
-            height=40,
-            fg_color=COLOR_PANEL_SECUNDARIO,
-            border_color=COLOR_BORDE,
+            ventana, placeholder_text="Cantidad. Ej. 10", font=("Segoe UI", 15), height=40
         )
-        ent_cantidad.pack(fill="x", padx=20, pady=(0, 20))
+        ent_cantidad.pack(fill="x", padx=20, pady=(0, 16))
         ent_cantidad.focus_set()
 
-        def procesar_ajuste():
+        def procesar_ajuste(event=None):
             try:
-                cant = int(ent_cantidad.get().strip())
-                if cant <= 0:
-                    return messagebox.showerror("Error", "Mayor a 0.", parent=ventana)
-                es_entrada = "+" in seg_tipo.get()
-                cantidad_ajuste = cant if es_entrada else -cant
-                actualizar_stock(codigo, cantidad_ajuste)
-                ventana.destroy()
-                self.cargar_pantalla_inventario(self.ent_buscar_ctrl_inv.get().strip())
-                self.cargar_tabla_inventario()
+                cantidad = int(ent_cantidad.get().strip())
+                if cantidad <= 0:
+                    raise ValueError("La cantidad debe ser mayor a 0.")
+                actualizar_stock(codigo, cantidad if selector.get() == entrada else -cantidad)
             except ValueError as e:
                 messagebox.showerror("Error", str(e), parent=ventana)
+                return
+            ventana.destroy()
+            self.cargar_pantalla_inventario()
+            self.cargar_tabla_inventario()
 
-        ctk.CTkButton(
-            ventana,
-            text="Guardar Movimiento",
-            command=procesar_ajuste,
-            height=45,
-            corner_radius=8,
-            font=("Segoe UI", 10, "bold"),
-            fg_color=COLOR_AZUL,
-            hover_color=COLOR_AZUL_HOVER,
-        ).pack(fill="x", padx=20, pady=(0, 15))
-        ventana.bind("<Return>", lambda e: procesar_ajuste())
+        Boton(
+            ventana, "Guardar Movimiento", procesar_ajuste, "guardar", "primario", height=44
+        ).pack(fill="x", padx=20)
+        ventana.bind("<Return>", procesar_ajuste)
+        ventana.bind("<Escape>", lambda e: ventana.destroy())

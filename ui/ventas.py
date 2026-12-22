@@ -9,14 +9,12 @@ import customtkinter as ctk
 from core.caja import obtener_turno_actual
 from core.dinero import parse_pesos
 from core.inventario import actualizar_stock
-from core.productos import buscar_por_codigo, obtener_todos_los_productos
+from core.productos import buscar_por_codigo
 from core.tickets import formatear_ticket, guardar_ticket_txt, imprimir_ticket_windows
 from core.ventas import procesar_venta
+from ui.botones import Boton
 from ui.tema import (
-    COLOR_ACCION_HOVER,
-    COLOR_ACCION_SECUNDARIA,
     COLOR_AZUL,
-    COLOR_AZUL_HOVER,
     COLOR_BORDE,
     COLOR_BORDE_SUAVE,
     COLOR_CAMPO,
@@ -36,7 +34,6 @@ from ui.tema import (
     COLOR_TICKET_FILA_VERDE_IMPAR,
     COLOR_TICKET_FILA_VERDE_PAR,
     COLOR_VERDE,
-    COLOR_VERDE_HOVER,
 )
 
 
@@ -78,61 +75,33 @@ class VentasMixin:
         )
         self.entrada_codigo.pack(side="left", fill="x", expand=True)
         self.entrada_codigo.bind("<Return>", self.escaneo_codigo)
-        ctk.CTkButton(
+        Boton(
             self.frame_busqueda_top,
-            text="✔ ENTER - Agregar Producto",
-            command=self.escaneo_codigo,
+            "ENTER - Agregar Producto",
+            self.escaneo_codigo,
+            "guardar",
+            "normal",
             height=36,
             width=205,
-            corner_radius=10,
-            border_width=1,
-            border_color=COLOR_BORDE,
-            fg_color=COLOR_ACCION_SECUNDARIA,
-            hover_color=COLOR_ACCION_HOVER,
-            text_color=COLOR_TEXTO,
             font=("Segoe UI", 12, "bold"),
         ).pack(side="left", padx=(10, 0))
 
         self.frame_acciones = ctk.CTkFrame(self.frame_busqueda, fg_color="transparent")
         self.frame_acciones.pack(fill="x", padx=12, pady=(0, 6))
         botones_herramientas = [
-            ("[INS] Varios", self.modal_articulo_varios, COLOR_ACCION_SECUNDARIA),
-            ("[F10] Buscar", self.buscar_articulo_modal, COLOR_ACCION_SECUNDARIA),
-            (
-                "[F5] Cambiar cantidad",
-                self.cambiar_cantidad_seleccionada,
-                COLOR_ACCION_SECUNDARIA,
-            ),
-            (
-                "[F7] Entradas",
-                lambda: self.modal_movimiento_stock("entrada"),
-                COLOR_ACCION_SECUNDARIA,
-            ),
-            (
-                "[F8] Salidas",
-                lambda: self.modal_movimiento_stock("salida"),
-                COLOR_ACCION_SECUNDARIA,
-            ),
-            ("[DEL] Borrar Art.", self.borrar_articulo_seleccionado, "#C2414D"),
+            ("[INS] Varios", self.modal_articulo_varios, "nuevo"),
+            ("[F10] Buscar", self.buscar_articulo_modal, "buscar"),
+            ("[F5] Cambiar cantidad", self.cambiar_cantidad_seleccionada, "cantidad"),
+            ("[F7] Entradas", lambda: self.modal_movimiento_stock("entrada"), "entrada"),
+            ("[F8] Salidas", lambda: self.modal_movimiento_stock("salida"), "salida"),
+            ("[DEL] Borrar Art.", self.borrar_articulo_seleccionado, "eliminar"),
         ]
 
-        for columna in range(len(botones_herramientas)):
+        for columna, (texto, comando, icono) in enumerate(botones_herramientas):
             self.frame_acciones.grid_columnconfigure(columna, weight=1, uniform="acciones")
-
-        for columna, (texto, comando, color) in enumerate(botones_herramientas):
-            ctk.CTkButton(
-                self.frame_acciones,
-                text=texto,
-                command=comando,
-                height=34,
-                corner_radius=10,
-                border_width=1,
-                border_color=COLOR_BORDE,
-                fg_color=color,
-                hover_color="#A5313C" if color == "#C2414D" else COLOR_ACCION_HOVER,
-                font=("Segoe UI", 11, "bold"),
-                text_color=COLOR_TEXTO,
-            ).grid(row=0, column=columna, sticky="ew", padx=6, pady=1)
+            Boton(self.frame_acciones, texto, comando, icono, height=36).grid(
+                row=0, column=columna, sticky="ew", padx=4, pady=1
+            )
 
         self.frame_ticket = ctk.CTkFrame(
             self.frame_ventas,
@@ -351,17 +320,13 @@ class VentasMixin:
         )
         self.lbl_cambio.pack(pady=(0, 3))
 
-        self.btn_cobrar = ctk.CTkButton(
+        self.btn_cobrar = Boton(
             self.frame_cobro,
-            text="[F12] COBRAR VENTA",
-            command=self.cobrar_venta,
-            corner_radius=10,
-            border_width=1,
-            border_color="#1B6849",
+            "[F12] COBRAR VENTA",
+            self.cobrar_venta,
+            "corte",
+            "exito",
             font=("Segoe UI", 13, "bold"),
-            fg_color=COLOR_VERDE,
-            hover_color=COLOR_VERDE_HOVER,
-            text_color="#FFFFFF",
         )
         self.btn_cobrar.grid(row=1, column=3, sticky="nsew", padx=(6, 12), pady=(5, 8))
 
@@ -417,14 +382,9 @@ class VentasMixin:
             except ValueError as e:
                 messagebox.showerror("Dato inválido", str(e), parent=ventana)
 
-        ctk.CTkButton(
-            ventana,
-            text="Registrar",
-            command=guardar_movimiento,
-            height=40,
-            fg_color=COLOR_AZUL,
-            hover_color=COLOR_AZUL_HOVER,
-        ).pack(fill="x", padx=20, pady=(12, 18))
+        Boton(ventana, "Registrar", guardar_movimiento, "guardar", "primario", height=40).pack(
+            fill="x", padx=20, pady=(12, 18)
+        )
         ventana.bind("<Return>", guardar_movimiento)
         ent_codigo.focus_set()
 
@@ -598,9 +558,9 @@ class VentasMixin:
             except ValueError:
                 messagebox.showerror("Error", "Ingresa un monto válido mayor a 0.")
 
-        ctk.CTkButton(
-            ventana, text="Agregar a Venta", command=agregar_varios, fg_color=COLOR_AZUL
-        ).pack(fill="x", padx=20)
+        Boton(ventana, "Agregar a Venta", agregar_varios, "nuevo", "primario").pack(
+            fill="x", padx=20
+        )
         ent_precio.focus_set()
         ventana.bind("<Return>", agregar_varios)
 
@@ -676,20 +636,12 @@ class VentasMixin:
         fb = ctk.CTkFrame(ventana, fg_color="transparent")
         fb.pack(fill="x", padx=20, pady=15)
         fb.grid_columnconfigure((0, 1), weight=1)
-        ctk.CTkButton(
-            fb,
-            text="[F1] CON Ticket",
-            command=cobrar_con_ticket,
-            fg_color=COLOR_AZUL,
-            height=45,
-        ).grid(row=0, column=0, padx=5, sticky="ew")
-        ctk.CTkButton(
-            fb,
-            text="[F2] SIN Ticket",
-            command=cobrar_sin_ticket,
-            fg_color=COLOR_PANEL_SECUNDARIO,
-            height=45,
-        ).grid(row=0, column=1, padx=5, sticky="ew")
+        Boton(fb, "[F1] CON Ticket", cobrar_con_ticket, "ticket", "primario", height=45).grid(
+            row=0, column=0, padx=5, sticky="ew"
+        )
+        Boton(fb, "[F2] SIN Ticket", cobrar_sin_ticket, "guardar", "normal", height=45).grid(
+            row=0, column=1, padx=5, sticky="ew"
+        )
 
         ventana.bind("<F1>", cobrar_con_ticket)
         ventana.bind("<F2>", cobrar_sin_ticket)
@@ -766,25 +718,23 @@ class VentasMixin:
             except (OSError, FileNotFoundError) as error:
                 messagebox.showerror("Error al imprimir", str(error), parent=vt)
 
-        ctk.CTkButton(
+        Boton(
             frame_botones,
-            text="Guardar .txt",
-            command=guardar_txt,
+            "Guardar .txt",
+            guardar_txt,
+            "guardar",
+            "normal",
             height=40,
-            corner_radius=10,
-            fg_color=COLOR_AZUL,
-            hover_color=COLOR_AZUL_HOVER,
             font=("Segoe UI", 13, "bold"),
         ).grid(row=0, column=0, sticky="ew", padx=(0, 6))
 
-        ctk.CTkButton(
+        Boton(
             frame_botones,
-            text="Imprimir",
-            command=imprimir_txt,
+            "Imprimir",
+            imprimir_txt,
+            "imprimir",
+            "exito",
             height=40,
-            corner_radius=10,
-            fg_color=COLOR_VERDE,
-            hover_color=COLOR_VERDE_HOVER,
             font=("Segoe UI", 13, "bold"),
         ).grid(row=0, column=1, sticky="ew", padx=(6, 0))
 
@@ -832,85 +782,3 @@ class VentasMixin:
             self.actualizar_tabla_y_totales()
         except ValueError:
             messagebox.showerror("Error", "Número inválido.")
-
-    def buscar_articulo_modal(self, event=None):
-        v = ctk.CTkToplevel(self)
-        v.title("Buscar")
-        v.geometry("760x520")
-        v.configure(fg_color=COLOR_FONDO)
-        v.transient(self)
-        v.grab_set()
-
-        ctk.CTkLabel(
-            v,
-            text="Buscar producto",
-            font=("Segoe UI", 22, "bold"),
-            text_color=COLOR_TEXTO,
-        ).pack(anchor="w", padx=20, pady=(18, 4))
-
-        ent = ctk.CTkEntry(
-            v,
-            placeholder_text="Escribe nombre o código...",
-            font=("Segoe UI", 15),
-            height=44,
-        )
-        ent.pack(fill="x", padx=20, pady=(6, 12))
-
-        fr = ctk.CTkFrame(v, fg_color=COLOR_PANEL)
-        fr.pack(fill="both", expand=True, padx=20, pady=(0, 20))
-
-        tb = ttk.Treeview(
-            fr,
-            columns=("codigo", "nombre", "precio", "stock"),
-            show="headings",
-            style="Buscar.Treeview",
-        )
-
-        columnas = [
-            ("codigo", "CÓDIGO", 130, "center"),
-            ("nombre", "PRODUCTO", 340, "w"),
-            ("precio", "PRECIO", 120, "e"),
-            ("stock", "STOCK", 90, "center"),
-        ]
-        for col, txt, w, ancla in columnas:
-            tb.heading(col, text=txt, anchor=ancla)
-            tb.column(col, width=w, minwidth=80, anchor=ancla, stretch=(col == "nombre"))
-
-        tb.pack(fill="both", expand=True, padx=10, pady=10)
-        prods = obtener_todos_los_productos()
-
-        def cargar(f=""):
-            for row in tb.get_children():
-                tb.delete(row)
-
-            filtro = f.lower()
-            for p in prods:
-                if filtro in str(p["nombre"]).lower() or filtro in str(p["codigo"]).lower():
-                    tb.insert(
-                        "",
-                        "end",
-                        iid=str(p["codigo"]),
-                        values=(
-                            p["codigo"],
-                            p["nombre"],
-                            f"${float(p['precio_venta']):.2f}",
-                            p["stock"],
-                        ),
-                    )
-
-        cargar()
-        ent.bind("<KeyRelease>", lambda e: cargar(ent.get().strip()))
-
-        def sel(e=None):
-            if not tb.selection():
-                return
-
-            cdg = tb.selection()[0]
-            v.destroy()
-            self.entrada_codigo.delete(0, "end")
-            self.entrada_codigo.insert(0, cdg)
-            self.escaneo_codigo()
-
-        tb.bind("<Double-1>", sel)
-        v.bind("<Return>", sel)
-        ent.focus_set()
