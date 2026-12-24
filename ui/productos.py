@@ -21,12 +21,15 @@ from core.productos import (
 )
 from ui.botones import Boton
 from ui.tema import (
+    COLOR_ACCION_HOVER,
     COLOR_AZUL,
+    COLOR_AZUL_HOVER,
     COLOR_BORDE,
     COLOR_BORDE_SUAVE,
     COLOR_CAMPO,
     COLOR_FONDO,
     COLOR_PANEL,
+    COLOR_PANEL_SECUNDARIO,
     COLOR_ROJO,
     COLOR_SIDEBAR,
     COLOR_TEXTO,
@@ -153,7 +156,15 @@ class ProductosMixin:
             variable=self.var_prod_departamento,
             values=[_SIN_DEPARTAMENTO],
             height=36,
+            corner_radius=6,
             font=("Segoe UI", 13),
+            fg_color=COLOR_CAMPO,
+            button_color=COLOR_PANEL_SECUNDARIO,
+            button_hover_color=COLOR_ACCION_HOVER,
+            text_color=COLOR_TEXTO,
+            dropdown_fg_color=COLOR_CAMPO,
+            dropdown_hover_color=COLOR_ACCION_HOVER,
+            dropdown_text_color=COLOR_TEXTO,
         )
         self.opt_prod_departamento.grid(row=7, column=1, sticky="ew", padx=(0, 8), pady=4)
 
@@ -168,6 +179,9 @@ class ProductosMixin:
             variable=self.var_prod_granel,
             font=("Segoe UI", 13),
             text_color=COLOR_TEXTO,
+            fg_color=COLOR_AZUL,
+            hover_color=COLOR_AZUL_HOVER,
+            border_color=COLOR_BORDE,
         )
         self.chk_prod_granel.grid(row=11, column=0, columnspan=2, sticky="w", padx=12, pady=(8, 4))
 

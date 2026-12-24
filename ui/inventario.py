@@ -15,15 +15,18 @@ from core.productos import buscar_por_codigo, obtener_todos_los_productos
 from ui.botones import Boton
 from ui.componentes import crear_banda, ofrecer_impresion
 from ui.tema import (
+    COLOR_ACCION_HOVER,
     COLOR_AZUL,
     COLOR_BORDE,
     COLOR_BORDE_SUAVE,
     COLOR_CAMPO,
     COLOR_FONDO,
     COLOR_PANEL,
+    COLOR_PANEL_SECUNDARIO,
     COLOR_ROJO,
     COLOR_TEXTO,
     COLOR_TEXTO_SECUNDARIO,
+    COLOR_TICKET_HEADER_AZUL,
     COLOR_VERDE,
 )
 
@@ -143,7 +146,15 @@ class InventarioMixin:
             values=[_TODOS_DEPARTAMENTOS],
             height=40,
             width=190,
+            corner_radius=6,
             font=("Segoe UI", 13),
+            fg_color=COLOR_CAMPO,
+            button_color=COLOR_PANEL_SECUNDARIO,
+            button_hover_color=COLOR_ACCION_HOVER,
+            text_color=COLOR_TEXTO,
+            dropdown_fg_color=COLOR_CAMPO,
+            dropdown_hover_color=COLOR_ACCION_HOVER,
+            dropdown_text_color=COLOR_TEXTO,
             command=lambda _v: self.cargar_pantalla_inventario(),
         )
         self.opt_filtro_dep_inv.pack(side="left", padx=(0, 8))
@@ -332,7 +343,17 @@ class InventarioMixin:
 
         entrada, salida = "+ Entrada (Surtido)", "- Salida (Merma)"
         selector = ctk.CTkSegmentedButton(
-            ventana, values=[entrada, salida], font=("Segoe UI", 13, "bold"), height=36
+            ventana,
+            values=[entrada, salida],
+            font=("Segoe UI", 13, "bold"),
+            height=36,
+            corner_radius=6,
+            fg_color=COLOR_PANEL_SECUNDARIO,
+            selected_color=COLOR_TICKET_HEADER_AZUL,
+            selected_hover_color=COLOR_ACCION_HOVER,
+            unselected_color=COLOR_PANEL_SECUNDARIO,
+            unselected_hover_color=COLOR_ACCION_HOVER,
+            text_color=COLOR_TEXTO,
         )
         selector.set(entrada if tipo == "entrada" else salida)
         selector.pack(fill="x", padx=20, pady=(0, 12))

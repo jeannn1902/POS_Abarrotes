@@ -21,6 +21,7 @@ from core.ventas import cancelar_venta, cargar_ventas
 from ui.botones import Boton
 from ui.componentes import crear_banda, ofrecer_impresion
 from ui.tema import (
+    COLOR_ACCION_HOVER,
     COLOR_AZUL,
     COLOR_BORDE_SUAVE,
     COLOR_FONDO,
@@ -30,6 +31,7 @@ from ui.tema import (
     COLOR_ROJO,
     COLOR_TEXTO,
     COLOR_TEXTO_SECUNDARIO,
+    COLOR_TICKET_HEADER_AZUL,
     COLOR_VERDE,
 )
 
@@ -192,7 +194,14 @@ class CajaMixin:
             values=["Resumen del corte", "Tickets"],
             command=self._mostrar_vista_corte,
             height=34,
+            corner_radius=6,
             font=("Segoe UI", 13, "bold"),
+            fg_color=COLOR_PANEL_SECUNDARIO,
+            selected_color=COLOR_TICKET_HEADER_AZUL,
+            selected_hover_color=COLOR_ACCION_HOVER,
+            unselected_color=COLOR_PANEL_SECUNDARIO,
+            unselected_hover_color=COLOR_ACCION_HOVER,
+            text_color=COLOR_TEXTO,
         )
         self.selector_corte.set("Resumen del corte")
         self.selector_corte.grid(row=2, column=0, sticky="w", pady=(0, 6))
@@ -510,7 +519,14 @@ class CajaMixin:
             values=["entrada", "salida"],
             variable=tipo_var,
             height=36,
+            corner_radius=6,
             font=("Segoe UI", 13, "bold"),
+            fg_color=COLOR_PANEL_SECUNDARIO,
+            selected_color=COLOR_TICKET_HEADER_AZUL,
+            selected_hover_color=COLOR_ACCION_HOVER,
+            unselected_color=COLOR_PANEL_SECUNDARIO,
+            unselected_hover_color=COLOR_ACCION_HOVER,
+            text_color=COLOR_TEXTO,
         ).pack(fill="x", padx=20, pady=(0, 12))
 
         ent_monto = self._crear_campo(ventana, "Monto ($):", "0.00")
@@ -765,7 +781,14 @@ class CajaMixin:
             values=["Turno actual", "Todo el historial"],
             variable=alcance_var,
             height=34,
+            corner_radius=6,
             font=("Segoe UI", 12, "bold"),
+            fg_color=COLOR_PANEL_SECUNDARIO,
+            selected_color=COLOR_TICKET_HEADER_AZUL,
+            selected_hover_color=COLOR_ACCION_HOVER,
+            unselected_color=COLOR_PANEL_SECUNDARIO,
+            unselected_hover_color=COLOR_ACCION_HOVER,
+            text_color=COLOR_TEXTO,
         )
         selector.pack(side="right")
 
