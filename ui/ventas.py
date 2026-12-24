@@ -14,17 +14,14 @@ from core.productos import buscar_por_codigo
 from core.tickets import formatear_ticket, guardar_ticket_txt, imprimir_ticket_windows
 from core.ventas import procesar_venta
 from ui.botones import Boton
+from ui.cobro import VentanaCobro
 from ui.tema import (
     COLOR_AZUL,
     COLOR_BORDE,
     COLOR_BORDE_SUAVE,
     COLOR_CAMPO,
     COLOR_FONDO,
-    COLOR_NARANJA,
     COLOR_PANEL,
-    COLOR_PANEL_SECUNDARIO,
-    COLOR_TARJETA_CAMBIO,
-    COLOR_TARJETA_EFECTIVO,
     COLOR_TARJETA_TOTAL,
     COLOR_TEXTO,
     COLOR_TEXTO_SECUNDARIO,
@@ -242,17 +239,14 @@ class VentasMixin:
             border_color=COLOR_BORDE_SUAVE,
         )
         self.frame_cobro.grid(row=2, column=0, sticky="ew", pady=(0, 0))
-        self.frame_cobro.grid_columnconfigure(0, weight=20)
-        self.frame_cobro.grid_columnconfigure(1, weight=25)
-        self.frame_cobro.grid_columnconfigure(2, weight=20)
-        self.frame_cobro.grid_columnconfigure(3, weight=23)
+        self.frame_cobro.grid_columnconfigure((0, 1), weight=1, uniform="cobro")
 
         ctk.CTkLabel(
             self.frame_cobro,
             text="Resumen de cobro",
             font=("Segoe UI", 11, "bold"),
             text_color=COLOR_TEXTO,
-        ).grid(row=0, column=0, columnspan=4, sticky="w", padx=14, pady=(6, 0))
+        ).grid(row=0, column=0, columnspan=2, sticky="w", padx=14, pady=(6, 0))
 
         self.frame_total = ctk.CTkFrame(
             self.frame_cobro,
@@ -276,56 +270,6 @@ class VentasMixin:
         )
         self.lbl_total.pack(pady=(0, 3))
 
-        self.frame_efectivo = ctk.CTkFrame(
-            self.frame_cobro,
-            fg_color=COLOR_TARJETA_EFECTIVO,
-            corner_radius=10,
-            border_width=1,
-            border_color="#C9DCF6",
-        )
-        self.frame_efectivo.grid(row=1, column=1, sticky="ew", padx=6, pady=(5, 8))
-        ctk.CTkLabel(
-            self.frame_efectivo,
-            text="EFECTIVO RECIBIDO",
-            font=("Segoe UI", 10, "bold"),
-            text_color=COLOR_TEXTO_SECUNDARIO,
-        ).pack(pady=(5, 0))
-        self.entrada_efectivo = ctk.CTkEntry(
-            self.frame_efectivo,
-            placeholder_text="$ 0.00",
-            font=("Segoe UI", 15, "bold"),
-            height=28,
-            justify="center",
-            corner_radius=8,
-            fg_color=COLOR_CAMPO,
-            border_color=COLOR_BORDE,
-            border_width=1,
-        )
-        self.entrada_efectivo.pack(fill="x", padx=9, pady=(2, 4))
-        self.entrada_efectivo.bind("<KeyRelease>", self.calcular_cambio_en_vivo)
-
-        self.frame_cambio = ctk.CTkFrame(
-            self.frame_cobro,
-            fg_color=COLOR_TARJETA_CAMBIO,
-            corner_radius=10,
-            border_width=1,
-            border_color="#F3D8AE",
-        )
-        self.frame_cambio.grid(row=1, column=2, sticky="ew", padx=6, pady=(5, 8))
-        ctk.CTkLabel(
-            self.frame_cambio,
-            text="CAMBIO",
-            font=("Segoe UI", 10, "bold"),
-            text_color=COLOR_TEXTO_SECUNDARIO,
-        ).pack(pady=(5, 0))
-        self.lbl_cambio = ctk.CTkLabel(
-            self.frame_cambio,
-            text="$0.00",
-            font=("Segoe UI", 20, "bold"),
-            text_color=COLOR_NARANJA,
-        )
-        self.lbl_cambio.pack(pady=(0, 3))
-
         self.btn_cobrar = Boton(
             self.frame_cobro,
             "[F12] COBRAR VENTA",
@@ -334,7 +278,7 @@ class VentasMixin:
             "exito",
             font=("Segoe UI", 13, "bold"),
         )
-        self.btn_cobrar.grid(row=1, column=3, sticky="nsew", padx=(6, 12), pady=(5, 8))
+        self.btn_cobrar.grid(row=1, column=1, sticky="nsew", padx=(6, 12), pady=(5, 8))
 
     def modal_movimiento_stock(self, tipo):
         ventana = ctk.CTkToplevel(self)
@@ -512,29 +456,6 @@ class VentasMixin:
 
         self.lbl_total.configure(text=f"${total:.2f}")
         self.lbl_cant_articulos.configure(text=f"{formatear_cantidad(cantidad_productos)} productos")  # noqa: E501
-        self.calcular_cambio_en_vivo()
-
-    def calcular_cambio_en_vivo(self, event=None):
-        if not self.lineas_ticket:
-            self.lbl_cambio.configure(text="$0.00")
-            return
-
-        total_a_pagar = sum((item["importe"] for item in self.lineas_ticket), Decimal("0.00"))
-        texto_pago = self.entrada_efectivo.get().replace("$", "").replace(",", "").strip()
-
-        if not texto_pago:
-            self.lbl_cambio.configure(text="$0.00", text_color=COLOR_NARANJA)
-            return
-
-        try:
-            pago_decimal = parse_pesos(texto_pago)
-            cambio = pago_decimal - total_a_pagar
-            self.lbl_cambio.configure(
-                text=f"${cambio:.2f}" if cambio >= 0 else "$0.00",
-                text_color=COLOR_VERDE if cambio >= 0 else COLOR_NARANJA,
-            )
-        except ValueError:
-            self.lbl_cambio.configure(text="$0.00", text_color=COLOR_NARANJA)
 
     def modal_articulo_varios(self):
         ventana = ctk.CTkToplevel(self)
@@ -608,97 +529,56 @@ class VentasMixin:
                 self.modal_abrir_turno()
             return
 
-        total_a_pagar = sum((item["importe"] for item in self.lineas_ticket), Decimal("0.00"))
+        ventana = getattr(self, "_ventana_cobro", None)
+        if ventana is not None and ventana.winfo_exists():
+            return ventana.focus_force()
 
-        try:
-            efectivo = parse_pesos(
-                self.entrada_efectivo.get().replace("$", "").replace(",", "").strip() or 0
-            )
-        except ValueError:
-            return messagebox.showerror("Error", "Efectivo inválido.")
-
-        if efectivo < total_a_pagar:
-            return messagebox.showerror("Insuficiente", "Efectivo menor al total.")
-
-        self.modal_confirmacion_cobro(total_a_pagar, efectivo, efectivo - total_a_pagar)
-
-    def modal_confirmacion_cobro(self, total, efectivo, cambio):
-        ventana = ctk.CTkToplevel(self)
-        ventana.title("Confirmar Cobro")
-        self.update_idletasks()
-        pos_x = self.winfo_x() + (self.winfo_width() // 2) - 225
-        pos_y = self.winfo_y() + (self.winfo_height() // 2) - 150
-        ventana.geometry(f"450x300+{pos_x}+{pos_y}")
-        ventana.configure(fg_color=COLOR_FONDO)
-        ventana.transient(self)
-        ventana.grab_set()
-        ventana.focus_force()
-
-        def cobrar_con_ticket(e=None):
-            self.finalizar_venta_real(total, efectivo, cambio, True, ventana)
-            return "break"
-
-        def cobrar_sin_ticket(e=None):
-            self.finalizar_venta_real(total, efectivo, cambio, False, ventana)
-            return "break"
-
-        ctk.CTkLabel(
-            ventana,
-            text="Confirmación de Venta",
-            font=("Segoe UI", 18, "bold"),
-            text_color=COLOR_TEXTO,
-        ).pack(pady=(20, 10))
-        fr = ctk.CTkFrame(ventana, fg_color=COLOR_PANEL_SECUNDARIO, corner_radius=4)
-        fr.pack(fill="x", padx=20, pady=10)
-        ctk.CTkLabel(
-            fr,
-            text=f"Total: ${total:.2f}",
-            font=("Segoe UI", 14, "bold"),
-            text_color=COLOR_VERDE,
-        ).pack(pady=4)
-        ctk.CTkLabel(fr, text=f"Efectivo: ${efectivo:.2f}", font=("Segoe UI", 10)).pack(pady=2)
-        ctk.CTkLabel(
-            fr,
-            text=f"Cambio: ${cambio:.2f}",
-            font=("Segoe UI", 14, "bold"),
-            text_color=COLOR_NARANJA,
-        ).pack(pady=4)
-
-        fb = ctk.CTkFrame(ventana, fg_color="transparent")
-        fb.pack(fill="x", padx=20, pady=15)
-        fb.grid_columnconfigure((0, 1), weight=1)
-        Boton(fb, "[F1] CON Ticket", cobrar_con_ticket, "ticket", "primario", height=45).grid(
-            row=0, column=0, padx=5, sticky="ew"
+        total = sum((item["importe"] for item in self.lineas_ticket), Decimal("0.00"))
+        articulos = sum(
+            (parse_cantidad(item["cantidad"]) for item in self.lineas_ticket),
+            Decimal("0.000"),
         )
-        Boton(fb, "[F2] SIN Ticket", cobrar_sin_ticket, "guardar", "normal", height=45).grid(
-            row=0, column=1, padx=5, sticky="ew"
+        self._ventana_cobro = VentanaCobro(
+            self,
+            total=total,
+            articulos=formatear_cantidad(articulos),
+            al_confirmar=self.finalizar_venta_real,
         )
+        self.wait_window(self._ventana_cobro)
+        self.entrada_codigo.focus_set()
 
-        ventana.bind("<F1>", cobrar_con_ticket)
-        ventana.bind("<F2>", cobrar_sin_ticket)
-        ventana.bind("<Escape>", lambda e: ventana.destroy())
-
-    def finalizar_venta_real(self, total, efectivo, cambio, con_ticket, ventana):
+    def finalizar_venta_real(self, pago, con_ticket):
+        """Registra la venta. Devuelve True si se guardó."""
         try:
-            venta = procesar_venta(self.lineas_ticket, efectivo)
-            ticket_id = venta["id_venta"]
-            fecha = venta["fecha"]
-            ct = venta["productos"]
-            total = venta["total"]
-            efectivo = venta["efectivo"]
-            cambio = venta["cambio"]
-
-            self.lineas_ticket.clear()
-            self.entrada_efectivo.delete(0, "end")
-            self.actualizar_tabla_y_totales()
-            ventana.destroy()
-
-            if con_ticket:
-                self.generar_ticket_impresion(ticket_id, fecha, ct, total, efectivo, cambio)
-            else:
-                messagebox.showinfo("Éxito", f"Venta: #{ticket_id}\nCambio: ${cambio:.2f}")
+            venta = procesar_venta(self.lineas_ticket, parse_pesos(str(pago)))
         except (ValueError, OSError, sqlite3.Error) as error:
-            messagebox.showerror("Error al cobrar", str(error), parent=ventana)
+            messagebox.showerror("Error al cobrar", str(error), parent=self._ventana_cobro)
+            return False
+
+        self.lineas_ticket.clear()
+        self.actualizar_tabla_y_totales()
+
+        # Se muestra después de que la ventana de cobro se cierre
+        if con_ticket:
+            self.after(
+                50,
+                lambda: self.generar_ticket_impresion(
+                    venta["id_venta"],
+                    venta["fecha"],
+                    venta["productos"],
+                    venta["total"],
+                    venta["efectivo"],
+                    venta["cambio"],
+                ),
+            )
+        else:
+            self.after(
+                50,
+                lambda: messagebox.showinfo(
+                    "Éxito", f"Venta: #{venta['id_venta']}\nCambio: ${venta['cambio']:.2f}"
+                ),
+            )
+        return True
 
     def generar_ticket_impresion(self, ticket_id, fecha, carrito, total, efectivo, cambio):
         ticket = {
