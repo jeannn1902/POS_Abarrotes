@@ -16,3 +16,6 @@ ventas.json
 *.db-journal
 *.db-wal
 *.db-shm
+*.fbk
+*.fdb
+*.zip
