@@ -2,8 +2,10 @@
 
 import csv
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
+
+from core.cantidades import formatear_cantidad, parse_cantidad
 
 CARPETA_REPORTES = Path("reportes")
 ANCHO = 42
@@ -34,7 +36,7 @@ def exportar_inventario_csv(productos: list[dict], ruta: Path | str, minimo: int
                     _texto_para_excel(p["nombre"]),
                     f"{p['precio_compra']:.2f}",
                     f"{p['precio_venta']:.2f}",
-                    p["stock"],
+                    formatear_cantidad(p["stock"]),
                     minimo,
                 ]
             )
@@ -46,12 +48,16 @@ def _renglon(etiqueta: str, importe: Decimal) -> str:
 
 
 def formatear_inventario(productos: list[dict]) -> str:
-    costo = sum((p["precio_compra"] * p["stock"] for p in productos), Decimal("0.00"))
+    costo = sum(
+        (p["precio_compra"] * parse_cantidad(p["stock"]) for p in productos),
+        Decimal("0.00"),
+    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     lineas = ["REPORTE DE INVENTARIO".center(ANCHO), f"{datetime.now():%Y-%m-%d %H:%M}", ""]
-    lineas.append(f"{'DESCRIPCION':<24}{'EXIST':>6}{'COSTO':>12}")
+    lineas.append(f"{'DESCRIPCION':<22}{'EXIST':>8}{'COSTO':>12}")
     lineas.append("-" * ANCHO)
     for p in productos:
-        lineas.append(f"{p['nombre'][:23]:<24}{p['stock']:>6}{p['precio_compra']:>12.2f}")
+        exist_txt = formatear_cantidad(p["stock"])
+        lineas.append(f"{p['nombre'][:21]:<22}{exist_txt:>8}{p['precio_compra']:>12.2f}")
     lineas.append("-" * ANCHO)
     lineas.append(_renglon("Costo del inventario:", costo))
     return "\n".join(lineas) + "\n"

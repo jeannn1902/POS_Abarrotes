@@ -2,7 +2,7 @@
 
 import sqlite3
 
-VERSION_ACTUAL = 6
+VERSION_ACTUAL = 7
 
 
 def obtener_version(conexion: sqlite3.Connection) -> int:
@@ -163,6 +163,21 @@ def _migracion_v6(conexion: sqlite3.Connection) -> None:
     """)
 
 
+def _migracion_v7(conexion: sqlite3.Connection) -> None:
+    if "a_granel" not in _columnas_tabla(conexion, "productos"):
+        conexion.execute(
+            "ALTER TABLE productos ADD COLUMN a_granel INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (a_granel IN (0, 1))"
+        )
+
+    conexion.execute("UPDATE productos SET stock = stock * 1000")
+    conexion.execute("UPDATE detalle_venta SET cantidad = cantidad * 1000")
+    conexion.execute(
+        "UPDATE movimientos_inventario "
+        "SET cantidad = cantidad * 1000, stock_resultante = stock_resultante * 1000"
+    )
+
+
 MIGRACIONES = [
     (1, _migracion_v1),
     (2, _migracion_v2),
@@ -170,15 +185,29 @@ MIGRACIONES = [
     (4, _migracion_v4),
     (5, _migracion_v5),
     (6, _migracion_v6),
+    (7, _migracion_v7),
 ]
 
 
 def ejecutar_migraciones(conexion: sqlite3.Connection) -> int:
-    """Aplica todas las migraciones pendientes y devuelve la versión final."""
+    """Aplica todas las migraciones pendientes de forma atómica y devuelve la versión final."""
     version = obtener_version(conexion)
     for version_objetivo, funcion in MIGRACIONES:
         if version < version_objetivo:
-            funcion(conexion)
-            conexion.execute(f"PRAGMA user_version = {version_objetivo}")
+            if conexion.in_transaction:
+                nombre_sp = f"migracion_v{version_objetivo}"
+                conexion.execute(f"SAVEPOINT {nombre_sp}")
+                try:
+                    funcion(conexion)
+                    conexion.execute(f"PRAGMA user_version = {version_objetivo}")
+                except Exception:
+                    conexion.execute(f"ROLLBACK TO SAVEPOINT {nombre_sp}")
+                    conexion.execute(f"RELEASE SAVEPOINT {nombre_sp}")
+                    raise
+                conexion.execute(f"RELEASE SAVEPOINT {nombre_sp}")
+            else:
+                with conexion:
+                    funcion(conexion)
+                    conexion.execute(f"PRAGMA user_version = {version_objetivo}")
             version = version_objetivo
     return version

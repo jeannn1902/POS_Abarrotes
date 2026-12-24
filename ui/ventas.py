@@ -1,12 +1,13 @@
 """Módulo de interfaz para [F1] Ventas, ticket sincronizado y modales de cobro."""
 
 import sqlite3
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from tkinter import messagebox, ttk
 
 import customtkinter as ctk
 
 from core.caja import obtener_turno_actual
+from core.cantidades import a_milesimas, formatear_cantidad, parse_cantidad
 from core.dinero import parse_pesos
 from core.inventario import actualizar_stock
 from core.productos import buscar_por_codigo
@@ -39,6 +40,10 @@ from ui.tema import (
 
 class VentasMixin:
     """Agrupa la vista de ventas, sincronización del ticket y modales de cobro."""
+
+    @staticmethod
+    def _calcular_importe(precio: Decimal, cantidad: Decimal) -> Decimal:
+        return (precio * cantidad).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     def crear_modulo_ventas(self):
         self.frame_ventas = ctk.CTkFrame(self.contenedor_modulos, fg_color="transparent")
@@ -356,7 +361,7 @@ class VentasMixin:
         def guardar_movimiento(event=None):
             codigo = ent_codigo.get().strip()
             try:
-                cantidad = int(ent_cantidad.get().strip())
+                cantidad = parse_cantidad(ent_cantidad.get().strip())
                 if not codigo or cantidad <= 0:
                     raise ValueError("Ingresa un código válido y una cantidad mayor a 0.")
 
@@ -366,11 +371,17 @@ class VentasMixin:
                         "No encontrado", "Verifica el código.", parent=ventana
                     )
 
+                if not bool(producto.get("a_granel", False)) and a_milesimas(cantidad) % 1000 != 0:
+                    raise ValueError(
+                        f"'{producto['nombre']}' no se vende a granel; "
+                        "la cantidad debe ser entera."
+                    )
+
                 ajuste = cantidad if tipo == "entrada" else -cantidad
                 actualizar_stock(codigo, ajuste)
                 messagebox.showinfo(
                     "Registrado",
-                    f"{titulo}: {producto['nombre']}\nCantidad: {cantidad}",
+                    f"{titulo}: {producto['nombre']}\nCantidad: {formatear_cantidad(cantidad)}",
                     parent=ventana,
                 )
                 ventana.destroy()
@@ -400,18 +411,26 @@ class VentasMixin:
             self.entrada_codigo.focus_set()
             return
 
+        uno = Decimal("1")
         cant_en_carrito = sum(
-            item["cantidad"] for item in self.lineas_ticket if item["codigo"] == prod["codigo"]
+            (
+                parse_cantidad(item["cantidad"])
+                for item in self.lineas_ticket
+                if item["codigo"] == prod["codigo"]
+            ),
+            Decimal("0.000"),
         )
-        if cant_en_carrito + 1 > prod["stock"]:
-            messagebox.showwarning("Stock", f"Stock insuficiente. Disponible: {prod['stock']}")
+        if cant_en_carrito + uno > prod["stock"]:
+            disponible = formatear_cantidad(prod["stock"])
+            messagebox.showwarning("Stock", f"Stock insuficiente. Disponible: {disponible}")
             self.entrada_codigo.focus_set()
             return
 
         for item in self.lineas_ticket:
             if item["codigo"] == prod["codigo"]:
-                item["cantidad"] += 1
-                item["importe"] = item["precio"] * item["cantidad"]
+                nueva_cantidad = parse_cantidad(item["cantidad"]) + uno
+                item["cantidad"] = nueva_cantidad
+                item["importe"] = self._calcular_importe(item["precio"], nueva_cantidad)
                 self.actualizar_tabla_y_totales()
                 return
 
@@ -421,9 +440,10 @@ class VentasMixin:
                 "codigo": prod["codigo"],
                 "nombre": prod["nombre"],
                 "precio": precio_decimal,
-                "cantidad": 1,
+                "cantidad": uno,
                 "importe": precio_decimal,
                 "stock": prod["stock"],
+                "a_granel": bool(prod.get("a_granel", False)),
             }
         )
         self.actualizar_tabla_y_totales()
@@ -458,29 +478,35 @@ class VentasMixin:
             for fila in tv.get_children():
                 tv.delete(fila)
         total = Decimal("0.00")
-        cantidad_productos = 0
+        cantidad_productos = Decimal("0.000")
         for indice, item in enumerate(self.lineas_ticket):
             etiqueta = "fila_par" if indice % 2 == 0 else "fila_impar"
             iid = str(indice)
+            stock_val = item.get("stock", "-")
+            stock_txt = stock_val if stock_val in ("∞", "-") else formatear_cantidad(stock_val)
+            cant_decimal = parse_cantidad(item["cantidad"])
+
             self.tabla_codigo.insert("", "end", iid=iid, tags=(etiqueta,), values=(item["codigo"],))
             self.tabla_centro.insert(
                 "",
                 "end",
                 iid=iid,
                 tags=(etiqueta,),
-                values=(item["nombre"], f"${item['precio']:.2f}", item["cantidad"]),
+                values=(
+                    item["nombre"],
+                    f"${item['precio']:.2f}",
+                    formatear_cantidad(cant_decimal),
+                ),
             )
             self.tabla_importe.insert(
                 "", "end", iid=iid, tags=(etiqueta,), values=(f"${item['importe']:.2f}",)
             )
-            self.tabla_existencia.insert(
-                "", "end", iid=iid, tags=(etiqueta,), values=(item.get("stock", "-"),)
-            )
+            self.tabla_existencia.insert("", "end", iid=iid, tags=(etiqueta,), values=(stock_txt,))
             total += item["importe"]
-            cantidad_productos += item["cantidad"]
+            cantidad_productos += cant_decimal
 
         self.lbl_total.configure(text=f"${total:.2f}")
-        self.lbl_cant_articulos.configure(text=f"{cantidad_productos} productos")
+        self.lbl_cant_articulos.configure(text=f"{formatear_cantidad(cantidad_productos)} productos")  # noqa: E501
         self.calcular_cambio_en_vivo()
 
     def calcular_cambio_en_vivo(self, event=None):
@@ -764,21 +790,31 @@ class VentasMixin:
         indice = self.tabla_codigo.index(sel[0])
         item = self.lineas_ticket[indice]
         cdg = str(item["codigo"])
-        val = ctk.CTkInputDialog(text="Nueva cantidad:", title="Modificar").get_input()
+        es_granel = bool(item.get("a_granel", False))
+        prompt = "Nueva cantidad (ej. 1.5):" if es_granel else "Nueva cantidad:"
+        val = ctk.CTkInputDialog(text=prompt, title="Modificar").get_input()
         if not val:
             return
 
         try:
-            nc = int(val)
+            nc = parse_cantidad(val)
             if nc <= 0:
                 return messagebox.showerror("Error", "Debe ser mayor a 0.")
 
-            prod = buscar_por_codigo(cdg)
-            if prod and nc > prod["stock"] and cdg != "VARIOS":
-                return messagebox.showwarning("Stock", f"Insuficiente. Disp: {prod['stock']}")
+            prod = buscar_por_codigo(cdg) if cdg != "VARIOS" else None
+            if prod is not None:
+                es_granel = bool(prod.get("a_granel", False))
+                if not es_granel and a_milesimas(nc) % 1000 != 0:
+                    return messagebox.showerror(
+                        "Error",
+                        f"'{prod['nombre']}' no se vende a granel; ingresa un número entero.",
+                    )
+                if nc > prod["stock"]:
+                    disponible = formatear_cantidad(prod["stock"])
+                    return messagebox.showwarning("Stock", f"Insuficiente. Disp: {disponible}")
 
             item["cantidad"] = nc
-            item["importe"] = item["precio"] * nc
+            item["importe"] = self._calcular_importe(item["precio"], nc)
             self.actualizar_tabla_y_totales()
         except ValueError:
             messagebox.showerror("Error", "Número inválido.")

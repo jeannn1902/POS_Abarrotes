@@ -6,6 +6,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import customtkinter as ctk
 
+from core.cantidades import formatear_cantidad, parse_cantidad
 from core.config import UMBRAL_STOCK_BAJO
 from core.exportar import exportar_inventario_csv, formatear_inventario, guardar_reporte
 from core.inventario import actualizar_stock, listar_movimientos
@@ -183,7 +184,8 @@ class InventarioMixin:
 
         costo = sum((p["precio_compra"] * p["stock"] for p in productos), Decimal("0.00"))
         self.lbl_costo_inventario.configure(text=f"${costo:,.2f}")
-        self.lbl_piezas_inventario.configure(text=f"{sum(p['stock'] for p in productos):,}")
+        total_unidades = sum((p["stock"] for p in productos), Decimal("0.000"))
+        self.lbl_piezas_inventario.configure(text=formatear_cantidad(total_unidades))
         bajos = sum(1 for p in productos if p["stock"] <= UMBRAL_STOCK_BAJO)
         self.lbl_bajos_inventario.configure(text=str(bajos))
 
@@ -201,7 +203,7 @@ class InventarioMixin:
                     p["nombre"],
                     f"${p['precio_compra']:,.2f}",
                     f"${p['precio_venta']:,.2f}",
-                    p["stock"],
+                    formatear_cantidad(p["stock"]),
                     UMBRAL_STOCK_BAJO,
                 ),
                 tags=("bajo",) if p["stock"] <= UMBRAL_STOCK_BAJO else (),
@@ -215,6 +217,8 @@ class InventarioMixin:
         for m in listar_movimientos(limite=300):
             nombre = nombres.get(m["codigo"], m["codigo"])
             if filtro in nombre.casefold() or filtro in m["codigo"].casefold():
+                signo = "+" if m["cantidad"] >= 0 else "-"
+                cant_txt = f"{signo}{formatear_cantidad(abs(m['cantidad']))}"
                 self.tabla_ctrl_inv.insert(
                     "",
                     "end",
@@ -222,8 +226,8 @@ class InventarioMixin:
                         m["fecha"],
                         nombre,
                         m["tipo"].capitalize(),
-                        f"{m['cantidad']:+d}",
-                        m["stock_resultante"],
+                        cant_txt,
+                        formatear_cantidad(m["stock_resultante"]),
                         m["motivo"],
                     ),
                 )
@@ -277,6 +281,9 @@ class InventarioMixin:
             messagebox.showerror("No encontrado", "El producto ya no existe.")
             return
 
+        es_granel = bool(producto.get("a_granel", False))
+        unidad_txt = "(a granel)" if es_granel else "piezas"
+
         ventana = ctk.CTkToplevel(self)
         ventana.title(f"Ajustar Stock - {producto['nombre']}")
         ventana.geometry("460x320")
@@ -289,7 +296,7 @@ class InventarioMixin:
         ).pack(padx=20, pady=(18, 2), anchor="w")
         ctk.CTkLabel(
             ventana,
-            text=f"Existencia actual: {producto['stock']} piezas",
+            text=f"Existencia actual: {formatear_cantidad(producto['stock'])} {unidad_txt}",
             font=("Segoe UI", 14, "bold"),
             text_color=COLOR_AZUL,
         ).pack(padx=20, pady=(0, 12), anchor="w")
@@ -301,15 +308,16 @@ class InventarioMixin:
         selector.set(entrada if tipo == "entrada" else salida)
         selector.pack(fill="x", padx=20, pady=(0, 12))
 
+        placeholder = "Cantidad. Ej. 1.5" if es_granel else "Cantidad. Ej. 10"
         ent_cantidad = ctk.CTkEntry(
-            ventana, placeholder_text="Cantidad. Ej. 10", font=("Segoe UI", 15), height=40
+            ventana, placeholder_text=placeholder, font=("Segoe UI", 15), height=40
         )
         ent_cantidad.pack(fill="x", padx=20, pady=(0, 16))
         ent_cantidad.focus_set()
 
         def procesar_ajuste(event=None):
             try:
-                cantidad = int(ent_cantidad.get().strip())
+                cantidad = parse_cantidad(ent_cantidad.get().strip())
                 if cantidad <= 0:
                     raise ValueError("La cantidad debe ser mayor a 0.")
                 actualizar_stock(codigo, cantidad if selector.get() == entrada else -cantidad)

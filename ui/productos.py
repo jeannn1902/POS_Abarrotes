@@ -4,6 +4,7 @@ from tkinter import messagebox, ttk
 
 import customtkinter as ctk
 
+from core.cantidades import formatear_cantidad
 from core.config import UMBRAL_STOCK_BAJO
 from core.dinero import parse_pesos
 from core.productos import (
@@ -125,6 +126,16 @@ class ProductosMixin:
         separador(6, "Inventario")
         self.ent_prod_stock = campo(7, "Cantidad actual", 140)
 
+        self.var_prod_granel = ctk.BooleanVar(value=False)
+        self.chk_prod_granel = ctk.CTkCheckBox(
+            form,
+            text="Se vende a granel (permite decimales)",
+            variable=self.var_prod_granel,
+            font=("Segoe UI", 13),
+            text_color=COLOR_TEXTO,
+        )
+        self.chk_prod_granel.grid(row=8, column=0, columnspan=2, sticky="w", padx=12, pady=(8, 4))
+
         self.btn_guardar_prod = Boton(
             form,
             "Guardar Producto",
@@ -134,7 +145,7 @@ class ProductosMixin:
             height=44,
             font=("Segoe UI", 14, "bold"),
         )
-        self.btn_guardar_prod.grid(row=8, column=0, columnspan=2, sticky="ew", padx=8, pady=16)
+        self.btn_guardar_prod.grid(row=9, column=0, columnspan=2, sticky="ew", padx=8, pady=16)
 
     def _crear_catalogo_productos(self):
         self.frame_tabla_prod = ctk.CTkFrame(
@@ -225,7 +236,7 @@ class ProductosMixin:
                         p["nombre"],
                         f"${p['precio_compra']:,.2f}",
                         f"${p['precio_venta']:,.2f}",
-                        p["stock"],
+                        formatear_cantidad(p["stock"]),
                     ),
                     tags=("bajo",) if p["stock"] <= UMBRAL_STOCK_BAJO else (),
                 )
@@ -234,6 +245,7 @@ class ProductosMixin:
         self.lbl_titulo_form.configure(text="NUEVO PRODUCTO")
         self.lbl_ganancia.configure(text="")
         self.ent_prod_codigo.configure(state="normal", text_color=COLOR_TEXTO)
+        self.var_prod_granel.set(False)
         for entrada in (
             self.ent_prod_codigo,
             self.ent_prod_nombre,
@@ -250,13 +262,14 @@ class ProductosMixin:
         pcompra = self.ent_prod_pcompra.get().strip()
         pventa = self.ent_prod_pventa.get().strip()
         stock = self.ent_prod_stock.get().strip()
+        a_granel = self.var_prod_granel.get()
         es_edicion = self.ent_prod_codigo.cget("state") == "disabled"
         try:
             if es_edicion:
-                actualizar_producto(codigo, nombre, pcompra, pventa, stock)
+                actualizar_producto(codigo, nombre, pcompra, pventa, stock, a_granel=a_granel)
                 mensaje = f"'{nombre}' actualizado."
             else:
-                agregar_producto(codigo, nombre, pcompra, pventa, stock)
+                agregar_producto(codigo, nombre, pcompra, pventa, stock, a_granel=a_granel)
                 mensaje = f"'{nombre}' agregado."
         except (ValueError, ArithmeticError) as e:
             messagebox.showerror("Error", str(e) or "Revisa los importes.")
@@ -308,7 +321,8 @@ class ProductosMixin:
         self.ent_prod_nombre.insert(0, producto["nombre"])
         self.ent_prod_pcompra.insert(0, f"{producto['precio_compra']:.2f}")
         self.ent_prod_pventa.insert(0, f"{producto['precio_venta']:.2f}")
-        self.ent_prod_stock.insert(0, str(producto["stock"]))
+        self.ent_prod_stock.insert(0, formatear_cantidad(producto["stock"]))
+        self.var_prod_granel.set(bool(producto.get("a_granel", False)))
         self.ent_prod_codigo.configure(state="disabled", text_color=COLOR_TEXTO_SECUNDARIO)
         self._actualizar_ganancia()
         self.ent_prod_nombre.focus_set()

@@ -1,7 +1,9 @@
 """Procesamiento y consulta de ventas."""
 
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 
+from core.cantidades import a_cantidad, a_milesimas, formatear_cantidad
 from core.db import conectar
 from core.dinero import a_centavos, a_pesos
 from core.errores import (
@@ -17,6 +19,12 @@ def _siguiente_folio(conexion) -> str:
     """Genera un folio consecutivo de 6 dígitos (ej. 000001)."""
     fila = conexion.execute("SELECT COALESCE(MAX(id), 0) + 1 AS siguiente FROM ventas").fetchone()
     return f"{int(fila['siguiente']):06d}"
+
+
+def _calcular_subtotal_centavos(precio_centavos: int, cantidad_milesimas: int) -> int:
+    """Calcula el subtotal en centavos redondeando con ROUND_HALF_UP."""
+    subtotal = (Decimal(precio_centavos) * Decimal(cantidad_milesimas)) / Decimal(1000)
+    return int(subtotal.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def cargar_ventas(
@@ -89,7 +97,7 @@ def cargar_ventas(
                 {
                     "codigo": f["codigo"],
                     "nombre": f["nombre"],
-                    "cantidad": int(f["cantidad"]),
+                    "cantidad": a_cantidad(f["cantidad"]),
                     "precio": a_pesos(f["precio_unitario"]),
                     "costo": a_pesos(f["costo_unitario"]),
                     "importe": a_pesos(f["subtotal"]),
@@ -114,9 +122,9 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
 
         for item in items_venta:
             codigo = str(item.get("codigo", "")).strip()
-            cantidad = int(item.get("cantidad", 0))
+            cantidad_milesimas = a_milesimas(item.get("cantidad", 0))
 
-            if cantidad <= 0:
+            if cantidad_milesimas <= 0:
                 raise ValueError("La cantidad debe ser mayor a 0.")
 
             if codigo == "VARIOS":
@@ -128,7 +136,7 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
             else:
                 producto = conexion.execute(
                     """
-                    SELECT codigo, nombre, precio_compra, precio_venta, stock
+                    SELECT codigo, nombre, precio_compra, precio_venta, stock, a_granel
                     FROM productos
                     WHERE codigo = ? AND activo = 1
                     """,
@@ -137,18 +145,24 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
                 if producto is None:
                     raise ProductoNoEncontrado(f"El producto con código '{codigo}' ya no existe.")
 
+                if not bool(producto["a_granel"]) and cantidad_milesimas % 1000 != 0:
+                    raise ValueError(
+                        f"El producto '{producto['nombre']}' no se vende a granel; "
+                        "la cantidad debe ser entera."
+                    )
+
                 precio_centavos = int(producto["precio_venta"])
                 costo_centavos = int(producto["precio_compra"])
                 nombre = producto["nombre"]
-                cantidades[codigo] = cantidades.get(codigo, 0) + cantidad
+                cantidades[codigo] = cantidades.get(codigo, 0) + cantidad_milesimas
 
-            subtotal_centavos = precio_centavos * cantidad
+            subtotal_centavos = _calcular_subtotal_centavos(precio_centavos, cantidad_milesimas)
             total_centavos += subtotal_centavos
             detalles.append(
                 {
                     "codigo": codigo,
                     "nombre": nombre,
-                    "cantidad": cantidad,
+                    "cantidad_milesimas": cantidad_milesimas,
                     "precio_centavos": precio_centavos,
                     "costo_centavos": costo_centavos,
                     "subtotal_centavos": subtotal_centavos,
@@ -161,9 +175,9 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
                 (codigo,),
             ).fetchone()
             if int(producto["stock"]) < cantidad_total:
+                disponible = formatear_cantidad(a_cantidad(producto["stock"]))
                 raise StockInsuficiente(
-                    f"Stock insuficiente para '{producto['nombre']}'. "
-                    f"Disponible: {producto['stock']}."
+                    f"Stock insuficiente para '{producto['nombre']}'. Disponible: {disponible}."
                 )
 
         if pago_centavos < total_centavos:
@@ -201,7 +215,7 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
                     venta_id,
                     d["codigo"],
                     d["nombre"],
-                    d["cantidad"],
+                    d["cantidad_milesimas"],
                     d["precio_centavos"],
                     d["costo_centavos"],
                     d["subtotal_centavos"],
@@ -212,7 +226,7 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
             registrar_movimiento_en_conexion(
                 conexion,
                 codigo,
-                -cantidad_total,
+                a_cantidad(-cantidad_total),
                 tipo="venta",
                 motivo=f"Ticket #{id_venta}",
             )
@@ -228,7 +242,7 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
             {
                 "codigo": d["codigo"],
                 "nombre": d["nombre"],
-                "cantidad": d["cantidad"],
+                "cantidad": a_cantidad(d["cantidad_milesimas"]),
                 "precio": a_pesos(d["precio_centavos"]),
                 "importe": a_pesos(d["subtotal_centavos"]),
             }
@@ -286,7 +300,7 @@ def cancelar_venta(id_venta: str, motivo: str = "") -> dict:
             registrar_movimiento_en_conexion(
                 conexion,
                 codigo,
-                cantidad_total,
+                a_cantidad(cantidad_total),
                 tipo="cancelacion",
                 motivo=motivo_mov,
             )

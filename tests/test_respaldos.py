@@ -14,7 +14,7 @@ def test_crear_respaldo_consistente(bd_temporal, tmp_path):
 
     with sqlite3.connect(copia) as conn:
         fila = conn.execute("SELECT nombre, stock FROM productos WHERE codigo = '555'").fetchone()
-    assert fila == ("Café", 4)
+    assert fila == ("Café", 4000)
 
 
 def test_limpiar_respaldos_conserva_los_mas_recientes(tmp_path):

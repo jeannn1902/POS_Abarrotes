@@ -1,9 +1,10 @@
 """Formateo, guardado e impresión básica de tickets de venta en texto plano."""
 
 import os
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+from core.cantidades import formatear_cantidad, parse_cantidad
 from core.dinero import parse_pesos
 
 CARPETA_TICKETS = Path("tickets")
@@ -29,16 +30,18 @@ def formatear_ticket(ticket: dict, nombre_negocio: str = "POS ABARROTES") -> str
         f"TICKET: #{folio}",
         f"FECHA:  {fecha}",
         sep_simple,
-        f"{'CANT':<5} {'DESCRIPCION':<25} {'IMPORTE':>10}",
+        f"{'CANT':<6} {'DESCRIPCION':<24} {'IMPORTE':>10}",
         sep_simple,
     ]
 
     for item in productos:
-        cantidad = int(item.get("cantidad", 1))
-        nombre = str(item.get("nombre", "ARTICULO"))[:25]
+        cantidad = parse_cantidad(item.get("cantidad", 1))
+        cantidad_txt = formatear_cantidad(cantidad)
+        nombre = str(item.get("nombre", "ARTICULO"))[:24]
         precio = parse_pesos(item.get("precio", item.get("precio_venta", 0)))
-        importe = parse_pesos(item.get("importe", precio * Decimal(cantidad)))
-        lineas.append(f"{cantidad:<5} {nombre:<25} ${importe:>9.2f}")
+        importe_calculado = (precio * cantidad).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        importe = parse_pesos(item.get("importe", importe_calculado))
+        lineas.append(f"{cantidad_txt:<6} {nombre:<24} ${importe:>9.2f}")
 
     lineas.extend(
         [
