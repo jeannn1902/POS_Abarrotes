@@ -52,11 +52,35 @@ def centrar_modal(
     ventana.after(retraso_ms, _enfocar)
 
 
-def crear_banda(padre, titulo: str):
+def crear_banda(
+    padre,
+    titulo: str,
+    *,
+    alto: int | None = None,
+    color: str | None = None,
+    tamano_fuente: int = 20,
+):
     """Franja de título de cada módulo. Devuelve (marco, etiqueta)."""
-    banda = ctk.CTkFrame(padre, fg_color=COLOR_SIDEBAR, corner_radius=8)
-    etiqueta = ctk.CTkLabel(banda, text=titulo, font=("Segoe UI", 20, "bold"), text_color="#FFFFFF")
-    etiqueta.pack(side="left", padx=16, pady=6)
+    banda = ctk.CTkFrame(
+        padre,
+        fg_color=color or COLOR_SIDEBAR,
+        corner_radius=8,
+        **({"height": alto} if alto is not None else {}),
+    )
+    etiqueta = ctk.CTkLabel(
+        banda,
+        text=titulo,
+        font=("Segoe UI", tamano_fuente, "bold"),
+        text_color="#FFFFFF",
+        fg_color="transparent",
+    )
+    if alto is None:
+        etiqueta.pack(side="left", padx=16, pady=6)
+    else:
+        # La altura fija evita que el fondo se reduzca al tamaño de la etiqueta.
+        banda.grid_propagate(False)
+        banda.grid_columnconfigure(0, weight=1)
+        etiqueta.grid(row=0, column=0, sticky="w", padx=16)
     return banda, etiqueta
 
 

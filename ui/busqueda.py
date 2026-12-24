@@ -1,6 +1,8 @@
 """Ventana de búsqueda de productos [F10]."""
 
 import unicodedata
+from queue import Empty, Queue
+from threading import Thread
 from tkinter import messagebox, ttk
 
 import customtkinter as ctk
@@ -42,7 +44,8 @@ def _indexar(lista: list[dict]) -> list[dict]:
 
 class BusquedaMixin:
     def buscar_articulo_modal(self, event=None):
-        if hasattr(self, "_modal_busqueda") and self._modal_busqueda.winfo_exists():
+        modal_existente = getattr(self, "_modal_busqueda", None)
+        if modal_existente is not None and modal_existente.winfo_exists():
             self._refrescar_busqueda()
             return
 
@@ -56,7 +59,14 @@ class BusquedaMixin:
         v.grid_columnconfigure(0, weight=1)
         v.grid_rowconfigure(3, weight=1)
 
-        banda, _ = crear_banda(v, "BÚSQUEDA")
+        # Esta banda es exclusiva de la búsqueda: compacta, azul y estable.
+        banda, _ = crear_banda(
+            v,
+            "BÚSQUEDA",
+            alto=38,
+            color=COLOR_AZUL,
+            tamano_fuente=17,
+        )
         banda.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 2))
         ctk.CTkLabel(
             v,
@@ -98,10 +108,14 @@ class BusquedaMixin:
         scroll.grid(row=0, column=1, sticky="ns", padx=(0, 8), pady=8)
 
         productos: list[dict] = []
+        resultado_carga: Queue[tuple[list[dict] | None, Exception | None]] = Queue(maxsize=1)
+        cargando = False
 
         def cerrar(event=None):
-            v.grab_release()
-            v.withdraw()
+            if v.winfo_exists():
+                v.grab_release()
+                v.destroy()
+            self._modal_busqueda = None
             return "break"
 
         def marcar(codigo):
@@ -113,7 +127,9 @@ class BusquedaMixin:
             palabras = _normalizar(ent.get()).split()
             tb.delete(*tb.get_children())
             insertados = 0
-            limite = 50 if not palabras else None
+            # Nunca se crean miles de filas de tkinter de una sola vez. El catálogo
+            # completo permanece disponible para filtrar, pero la vista es ligera.
+            limite = 75
             for p in productos:
                 if all(palabra in p["_busqueda"] for palabra in palabras):
                     tb.insert(
@@ -128,24 +144,53 @@ class BusquedaMixin:
                         ),
                     )
                     insertados += 1
-                    if limite is not None and insertados >= limite:
+                    if insertados >= limite:
                         break
             if tb.get_children():
                 marcar(tb.get_children()[0])
 
-        def refrescar():
-            productos[:] = _indexar(obtener_todos_los_productos())
-            ent.delete(0, "end")
-            cargar()
-            centrar_modal(
-                v,
-                self,
-                ancho_logico=820,
-                alto_logico=590,
-                ajuste_y=-28,
-                al_enfocar=ent.focus_force,
-                retraso_ms=20,
-            )
+        def refrescar(recentrar=True):
+            nonlocal cargando
+            if not v.winfo_exists():
+                return
+            if cargando:
+                return
+
+            cargando = True
+
+            def obtener_catalogo():
+                try:
+                    # SQLite y la normalización trabajan fuera del hilo de la UI.
+                    # Así F10 abre de inmediato aunque el catálogo sea grande.
+                    catalogo = _indexar(obtener_todos_los_productos())
+                    resultado_carga.put((catalogo, None))
+                except Exception as error:  # La UI mostrará el error en su hilo.
+                    resultado_carga.put((None, error))
+
+            def aplicar_resultado():
+                nonlocal cargando
+                if not v.winfo_exists():
+                    return
+                try:
+                    catalogo, error = resultado_carga.get_nowait()
+                except Empty:
+                    v.after(25, aplicar_resultado)
+                    return
+
+                cargando = False
+                if error is not None:
+                    messagebox.showerror("Búsqueda", str(error), parent=v)
+                    return
+                productos[:] = catalogo or []
+                # Conserva una copia caliente para la siguiente apertura de F10.
+                self._catalogo_busqueda_cache = productos.copy()
+                ent.delete(0, "end")
+                cargar()
+                if recentrar:
+                    ent.focus_force()
+
+            Thread(target=obtener_catalogo, daemon=True).start()
+            v.after(25, aplicar_resultado)
 
         self._refrescar_busqueda = refrescar
 
@@ -196,8 +241,9 @@ class BusquedaMixin:
             except ValueError as e:
                 messagebox.showerror("Error", str(e), parent=v)
                 return
-            productos[:] = _indexar(obtener_todos_los_productos())
-            cargar()
+            # La actualización se vuelve a hacer en segundo plano para no congelar
+            # la ventana después de eliminar un artículo.
+            refrescar(recentrar=False)
 
         editar = ctk.CTkFrame(v, fg_color="transparent")
         editar.grid(row=4, column=0, pady=6)
@@ -228,4 +274,22 @@ class BusquedaMixin:
         v.bind("<Escape>", cerrar)
         v.protocol("WM_DELETE_WINDOW", cerrar)
 
-        refrescar()
+        # Se muestra primero la estructura del modal. La consulta y el renderizado
+        # del catálogo ocurren después de que Windows haya pintado la ventana,
+        # evitando que F10 parezca congelar la aplicación.
+        centrar_modal(
+            v,
+            self,
+            ancho_logico=820,
+            alto_logico=590,
+            ajuste_y=-28,
+            al_enfocar=ent.focus_force,
+            retraso_ms=0,
+        )
+        # Si ya se abrió F10 durante esta sesión, muestra la última lista de
+        # inmediato y la consulta de fondo la actualiza sin bloquear la ventana.
+        cache = getattr(self, "_catalogo_busqueda_cache", None)
+        if cache:
+            productos[:] = cache
+            cargar()
+        v.after(20, lambda: refrescar(recentrar=False))
