@@ -7,7 +7,7 @@ import customtkinter as ctk
 
 from core.productos import eliminar_producto, obtener_todos_los_productos
 from ui.botones import Boton
-from ui.componentes import crear_banda
+from ui.componentes import centrar_modal, crear_banda
 from ui.tema import (
     COLOR_AZUL,
     COLOR_CAMPO,
@@ -33,9 +33,21 @@ def _formatear_stock(stock, a_granel: bool = False) -> str:
     return f"{valor:.3f}".rstrip("0").rstrip(".")
 
 
+def _indexar(lista: list[dict]) -> list[dict]:
+    """Precalcula el texto normalizado para filtrar rápido al teclear."""
+    for p in lista:
+        p["_busqueda"] = _normalizar(f"{p['nombre']} {p['codigo']}")
+    return lista
+
+
 class BusquedaMixin:
     def buscar_articulo_modal(self, event=None):
+        if hasattr(self, "_modal_busqueda") and self._modal_busqueda.winfo_exists():
+            self._refrescar_busqueda()
+            return
+
         v = ctk.CTkToplevel(self)
+        self._modal_busqueda = v
         v.withdraw()  # se muestra ya armada, cargada y centrada
         v.title("Búsqueda de Productos")
         v.configure(fg_color=COLOR_FONDO)
@@ -85,7 +97,12 @@ class BusquedaMixin:
         tb.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=8)
         scroll.grid(row=0, column=1, sticky="ns", padx=(0, 8), pady=8)
 
-        productos = obtener_todos_los_productos()
+        productos: list[dict] = []
+
+        def cerrar(event=None):
+            v.grab_release()
+            v.withdraw()
+            return "break"
 
         def marcar(codigo):
             tb.selection_set(codigo)
@@ -95,9 +112,10 @@ class BusquedaMixin:
         def cargar():
             palabras = _normalizar(ent.get()).split()
             tb.delete(*tb.get_children())
+            insertados = 0
+            limite = 50 if not palabras else None
             for p in productos:
-                texto = _normalizar(f"{p['nombre']} {p['codigo']}")
-                if all(palabra in texto for palabra in palabras):
+                if all(palabra in p["_busqueda"] for palabra in palabras):
                     tb.insert(
                         "",
                         "end",
@@ -109,8 +127,27 @@ class BusquedaMixin:
                             p["codigo"],
                         ),
                     )
+                    insertados += 1
+                    if limite is not None and insertados >= limite:
+                        break
             if tb.get_children():
                 marcar(tb.get_children()[0])
+
+        def refrescar():
+            productos[:] = _indexar(obtener_todos_los_productos())
+            ent.delete(0, "end")
+            cargar()
+            centrar_modal(
+                v,
+                self,
+                ancho_logico=820,
+                alto_logico=590,
+                ajuste_y=-28,
+                al_enfocar=ent.focus_force,
+                retraso_ms=20,
+            )
+
+        self._refrescar_busqueda = refrescar
 
         def seleccionado():
             if not tb.selection():
@@ -129,7 +166,7 @@ class BusquedaMixin:
             codigo = seleccionado()
             if codigo is None:
                 return
-            v.destroy()
+            cerrar()
             self.entrada_codigo.delete(0, "end")
             self.entrada_codigo.insert(0, codigo)
             self.escaneo_codigo()
@@ -137,7 +174,7 @@ class BusquedaMixin:
         def modificar():
             codigo = seleccionado()
             if codigo is not None:
-                v.destroy()
+                cerrar()
                 self.editar_producto(codigo)
 
         def eliminar():
@@ -159,7 +196,7 @@ class BusquedaMixin:
             except ValueError as e:
                 messagebox.showerror("Error", str(e), parent=v)
                 return
-            productos[:] = obtener_todos_los_productos()
+            productos[:] = _indexar(obtener_todos_los_productos())
             cargar()
 
         editar = ctk.CTkFrame(v, fg_color="transparent")
@@ -175,7 +212,7 @@ class BusquedaMixin:
         Boton(pie, "ENTER - Aceptar", aceptar, "guardar", "exito", width=240, height=44).pack(
             side="left"
         )
-        Boton(pie, "ESC - Cancelar", v.destroy, "cancelar", width=200, height=44).pack(side="right")
+        Boton(pie, "ESC - Cancelar", cerrar, "cancelar", width=200, height=44).pack(side="right")
 
         def al_escribir(event):
             if event.keysym not in ("Up", "Down", "Return", "KP_Enter", "Escape"):
@@ -184,31 +221,11 @@ class BusquedaMixin:
         ent.bind("<KeyRelease>", al_escribir)
         ent.bind("<Up>", lambda e: mover(-1))
         ent.bind("<Down>", lambda e: mover(1))
+        ent.bind("<Escape>", cerrar)
+        tb.bind("<Escape>", cerrar)
         tb.bind("<Double-1>", lambda e: aceptar() if tb.identify_row(e.y) else None)
         v.bind("<Return>", aceptar)
-        v.bind("<Escape>", lambda e: v.destroy())
+        v.bind("<Escape>", cerrar)
+        v.protocol("WM_DELETE_WINDOW", cerrar)
 
-        cargar()
-        v.update_idletasks()
-
-        escala = ctk.ScalingTracker.get_window_scaling(v)
-        ancho_logico, alto_logico = 820, 590
-
-        max_ancho_px = max(720, self.winfo_width() - 40)
-        max_alto_px = max(440, self.winfo_height() - 40)
-        ancho_px = min(round(ancho_logico * escala), max_ancho_px)
-        alto_px = min(round(alto_logico * escala), max_alto_px)
-
-        x = self.winfo_rootx() + max(0, (self.winfo_width() - ancho_px) // 2)
-        y = self.winfo_rooty() + max(8, (self.winfo_height() - alto_px) // 2 - round(28 * escala))
-
-        v.geometry(f"{round(ancho_px / escala)}x{round(alto_px / escala)}+{x}+{y}")
-        v.deiconify()
-
-        def enfocar():
-            if v.winfo_exists():
-                v.lift()
-                v.grab_set()
-                ent.focus_force()
-
-        v.after(100, enfocar)
+        refrescar()

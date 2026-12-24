@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 import customtkinter as ctk
 
+from ui.componentes import centrar_modal
 from ui.tema import (
     COLOR_AZUL,
     COLOR_BORDE,
@@ -52,53 +53,58 @@ class VentanaCobro(ctk.CTkToplevel):
         self.grid_columnconfigure(0, weight=1)
 
         izquierda = ctk.CTkFrame(self, fg_color="transparent")
-        izquierda.grid(row=0, column=0, sticky="nsew", padx=(16, 8), pady=16)
+        izquierda.grid(row=0, column=0, sticky="nsew", padx=(20, 12), pady=18)
         izquierda.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(
             izquierda,
-            text="COBRAR",
+            text="  COBRAR",
             anchor="w",
             fg_color=COLOR_AZUL,
             text_color="#FFFFFF",
-            corner_radius=4,
-            height=38,
-            font=(FUENTE, 20, "bold"),
+            corner_radius=6,
+            height=34,
+            font=(FUENTE, 15, "bold"),
         ).grid(row=0, column=0, sticky="ew")
+
         ctk.CTkLabel(
-            izquierda, text="Total a cobrar", text_color=COLOR_TEXTO, font=(FUENTE, 20)
-        ).grid(row=1, column=0, pady=(14, 0))
+            izquierda,
+            text="Total a cobrar",
+            text_color=COLOR_TEXTO,
+            font=(FUENTE, 14),
+        ).grid(row=1, column=0, pady=(16, 0))
+
         ctk.CTkLabel(
             izquierda,
             text=f"${self.total:,.2f}",
             text_color=COLOR_AZUL,
-            font=(FUENTE, 64, "bold"),
-        ).grid(row=2, column=0, pady=(0, 24))
+            font=(FUENTE, 40, "bold"),
+        ).grid(row=2, column=0, pady=(0, 18))
 
         pago = ctk.CTkFrame(izquierda, fg_color="transparent")
-        pago.grid(row=3, column=0, pady=(0, 24))
+        pago.grid(row=3, column=0, pady=(0, 14))
         for fila, texto in enumerate(("Pagó con:", "Su cambio:")):
-            ctk.CTkLabel(pago, text=texto, text_color=COLOR_TEXTO, font=(FUENTE, 20)).grid(
-                row=fila, column=0, sticky="e", padx=(0, 12), pady=6
-            )
+            ctk.CTkLabel(
+                pago, text=texto, text_color=COLOR_TEXTO, font=(FUENTE, 15)
+            ).grid(row=fila, column=0, sticky="e", padx=(0, 12), pady=6)
 
         self.entrada_pago = ctk.CTkEntry(
             pago,
-            width=220,
-            height=46,
+            width=190,
+            height=38,
             text_color=COLOR_VERDE,
             border_color=COLOR_BORDE,
-            font=(FUENTE, 26, "bold"),
+            font=(FUENTE, 18, "bold"),
         )
         self.entrada_pago.grid(row=0, column=1, sticky="w")
         self.entrada_pago.insert(0, f"{self.total:.2f}")
         self.entrada_pago.bind("<KeyRelease>", lambda e: self._actualizar_cambio())
 
-        self.lbl_cambio = ctk.CTkLabel(pago, text="", font=(FUENTE, 28, "bold"))
+        self.lbl_cambio = ctk.CTkLabel(pago, text="", font=(FUENTE, 20, "bold"))
         self.lbl_cambio.grid(row=1, column=1, sticky="w")
 
         derecha = ctk.CTkFrame(self, fg_color=COLOR_PANEL_SECUNDARIO, corner_radius=8)
-        derecha.grid(row=0, column=1, sticky="ns", padx=(8, 16), pady=16)
+        derecha.grid(row=0, column=1, sticky="ns", padx=(8, 20), pady=18)
 
         self.btn_imprimir = self._boton(
             derecha, "F1 - Cobrar e imprimir ticket", lambda: self._confirmar(True)
@@ -112,27 +118,30 @@ class VentanaCobro(ctk.CTkToplevel):
             derecha,
             text="Total de artículos:",
             text_color=COLOR_TEXTO,
-            font=(FUENTE, 15, "bold"),
-        ).pack(pady=(24, 0))
+            font=(FUENTE, 13, "bold"),
+        ).pack(pady=(20, 0))
         ctk.CTkLabel(
-            derecha, text=str(articulos), text_color=COLOR_AZUL, font=(FUENTE, 24, "bold")
-        ).pack(pady=(0, 12))
+            derecha,
+            text=str(articulos),
+            text_color=COLOR_AZUL,
+            font=(FUENTE, 20, "bold"),
+        ).pack(pady=(0, 14))
 
     def _boton(self, padre, texto, comando, color_texto=COLOR_TEXTO):
         boton = ctk.CTkButton(
             padre,
             text=texto,
             command=comando,
-            width=270,
-            height=52,
+            width=250,
+            height=42,
             fg_color="#FFFFFF",
             hover_color="#CFE0F7",
             border_width=2,
             border_color="#4A6285",
             text_color=color_texto,
-            font=(FUENTE, 14, "bold"),
+            font=(FUENTE, 13, "bold"),
         )
-        boton.pack(padx=12, pady=(12, 0))
+        boton.pack(padx=14, pady=(12, 0))
         return boton
 
     def _crear_atajos(self):
@@ -173,18 +182,8 @@ class VentanaCobro(ctk.CTkToplevel):
         return "break"
 
     def _mostrar(self, master):
-        self.update_idletasks()
-        ancho_px, alto_px = self.winfo_reqwidth(), self.winfo_reqheight()
-        escala = ctk.ScalingTracker.get_window_scaling(self)
-        x = master.winfo_rootx() + max(0, (master.winfo_width() - ancho_px) // 2)
-        y = master.winfo_rooty() + max(0, (master.winfo_height() - alto_px) // 2)
-        # CustomTkinter escala el ancho y alto, pero no la posición
-        self.geometry(f"{round(ancho_px / escala)}x{round(alto_px / escala)}+{x}+{y}")
-        self.deiconify()
-        self.after(150, self._enfocar)
+        centrar_modal(self, master, al_enfocar=self._enfocar, retraso_ms=150)
 
     def _enfocar(self):
-        self.lift()
-        self.grab_set()
         self.entrada_pago.focus_force()
         self.entrada_pago.select_range(0, "end")
