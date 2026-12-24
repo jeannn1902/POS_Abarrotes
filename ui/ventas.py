@@ -93,7 +93,7 @@ class VentasMixin:
         botones_herramientas = [
             ("[INS] Varios", self.modal_articulo_varios, "nuevo"),
             ("[F10] Buscar", self.buscar_articulo_modal, "buscar"),
-            ("[F5] Cambiar cantidad", self.cambiar_cantidad_seleccionada, "cantidad"),
+            ("[F5] Cantidad", self.cambiar_cantidad_seleccionada, "cantidad"),
             ("Mayoreo", self.alternar_mayoreo_seleccionado, "editar"),
             ("[F7] Entradas", lambda: self.modal_movimiento_stock("entrada"), "entrada"),
             ("[F8] Salidas", lambda: self.modal_movimiento_stock("salida"), "salida"),
@@ -196,21 +196,21 @@ class VentasMixin:
         )
 
         self.tabla_codigo.heading("codigo", text="CÓDIGO", anchor="w")
-        self.tabla_codigo.column("codigo", width=165, minwidth=155, anchor="w", stretch=False)
+        self.tabla_codigo.column("codigo", width=130, minwidth=105, anchor="w", stretch=False)
 
         self.tabla_centro.heading("descripcion", text="DESCRIPCIÓN DEL PRODUCTO", anchor="w")
         self.tabla_centro.heading("precio", text="PRECIO VENTA", anchor="w")
         self.tabla_centro.heading("cantidad", text="CANTIDAD", anchor="w")
-        self.tabla_centro.column("descripcion", width=350, minwidth=270, anchor="w", stretch=True)
-        self.tabla_centro.column("precio", width=185, minwidth=175, anchor="w", stretch=False)
-        self.tabla_centro.column("cantidad", width=150, minwidth=140, anchor="w", stretch=False)
+        self.tabla_centro.column("descripcion", width=280, minwidth=190, anchor="w", stretch=True)
+        self.tabla_centro.column("precio", width=125, minwidth=95, anchor="w", stretch=False)
+        self.tabla_centro.column("cantidad", width=100, minwidth=80, anchor="w", stretch=False)
 
         self.tabla_importe.heading("importe", text="IMPORTE", anchor="w")
-        self.tabla_importe.column("importe", width=180, minwidth=170, anchor="w", stretch=False)
+        self.tabla_importe.column("importe", width=120, minwidth=95, anchor="w", stretch=False)
 
         self.tabla_existencia.heading("existencia", text="EXISTENCIA", anchor="w")
         self.tabla_existencia.column(
-            "existencia", width=180, minwidth=170, anchor="w", stretch=False
+            "existencia", width=110, minwidth=85, anchor="w", stretch=False
         )
 
         scroll = ttk.Scrollbar(
