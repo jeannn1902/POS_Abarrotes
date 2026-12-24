@@ -24,3 +24,35 @@ def test_formatear_y_guardar_ticket_txt(tmp_path):
     assert ruta.exists()
     assert ruta.name == "ticket_000042.txt"
     assert ruta.read_text(encoding="utf-8") == texto
+
+
+def test_ticket_personalizado_ancho_30():
+    ticket = {
+        "id_venta": "000099",
+        "fecha": "2026-12-24 12:00:00",
+        "total": "25.00",
+        "efectivo": "50.00",
+        "cambio": "25.00",
+        "productos": [
+            {
+                "nombre": "Pan Integral Grande Familiar",
+                "cantidad": 1,
+                "precio": "25.00",
+                "importe": "25.00",
+            },
+        ],
+    }
+
+    texto = formatear_ticket(
+        ticket,
+        nombre_negocio="Abarrotes La Esperanza",
+        direccion="Av. Juárez 123, Centro",
+        telefono="771 123 4567",
+        mensaje_pie="Vuelva pronto",
+        ancho=30,
+    )
+    assert "Abarrotes La Esperanza" in texto
+    assert "Av. Juárez 123, Centro" in texto
+    assert "Tel: 771 123 4567" in texto
+    assert "Vuelva pronto" in texto
+    assert all(len(linea) <= 30 for linea in texto.splitlines())
