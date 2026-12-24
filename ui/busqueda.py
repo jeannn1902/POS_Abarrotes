@@ -23,37 +23,46 @@ def _normalizar(texto: str) -> str:
     return "".join(c for c in descompuesto if not unicodedata.combining(c))
 
 
+def _formatear_stock(stock, a_granel: bool = False) -> str:
+    """Quita ceros decimales innecesarios en productos por pieza."""
+    valor = float(stock)
+    if a_granel:
+        return f"{valor:.3f}".rstrip("0").rstrip(".") or "0"
+    if valor.is_integer():
+        return str(int(valor))
+    return f"{valor:.3f}".rstrip("0").rstrip(".")
+
+
 class BusquedaMixin:
     def buscar_articulo_modal(self, event=None):
         v = ctk.CTkToplevel(self)
+        v.withdraw()  # se muestra ya armada, cargada y centrada
         v.title("Búsqueda de Productos")
-        v.geometry("860x620")
-        v.minsize(760, 480)
         v.configure(fg_color=COLOR_FONDO)
+        v.minsize(720, 440)
         v.transient(self)
-        v.grab_set()
         v.grid_columnconfigure(0, weight=1)
         v.grid_rowconfigure(3, weight=1)
 
         banda, _ = crear_banda(v, "BÚSQUEDA")
-        banda.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 4))
+        banda.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 2))
         ctk.CTkLabel(
             v,
             text="Escribe parte del nombre o del código. Usa ↑ y ↓ para moverte.",
-            font=("Segoe UI", 13),
+            font=("Segoe UI", 12),
             text_color=COLOR_TEXTO_SECUNDARIO,
         ).grid(row=1, column=0)
         ent = ctk.CTkEntry(
             v,
             placeholder_text="🔍  Buscar producto...",
-            font=("Segoe UI", 17),
-            height=46,
+            font=("Segoe UI", 14),
+            height=40,
             corner_radius=8,
             border_width=2,
             fg_color=COLOR_CAMPO,
             border_color=COLOR_AZUL,
         )
-        ent.grid(row=2, column=0, sticky="ew", padx=12, pady=(2, 8))
+        ent.grid(row=2, column=0, sticky="ew", padx=12, pady=(2, 6))
 
         marco = ctk.CTkFrame(v, fg_color=COLOR_PANEL, corner_radius=8)
         marco.grid(row=3, column=0, sticky="nsew", padx=12)
@@ -93,7 +102,12 @@ class BusquedaMixin:
                         "",
                         "end",
                         iid=p["codigo"],
-                        values=(p["nombre"], f"${p['precio_venta']:,.2f}", p["stock"], p["codigo"]),
+                        values=(
+                            p["nombre"],
+                            f"${p['precio_venta']:,.2f}",
+                            _formatear_stock(p["stock"], bool(p.get("a_granel", False))),
+                            p["codigo"],
+                        ),
                     )
             if tb.get_children():
                 marcar(tb.get_children()[0])
@@ -149,7 +163,7 @@ class BusquedaMixin:
             cargar()
 
         editar = ctk.CTkFrame(v, fg_color="transparent")
-        editar.grid(row=4, column=0, pady=8)
+        editar.grid(row=4, column=0, pady=6)
         Boton(editar, "Modificar Producto", modificar, "editar", width=190).pack(
             side="left", padx=6
         )
@@ -157,11 +171,11 @@ class BusquedaMixin:
             side="left", padx=6
         )
         pie = ctk.CTkFrame(v, fg_color="transparent")
-        pie.grid(row=5, column=0, sticky="ew", padx=12, pady=(0, 12))
-        Boton(pie, "ENTER - Aceptar", aceptar, "guardar", "exito", width=240, height=46).pack(
+        pie.grid(row=5, column=0, sticky="ew", padx=12, pady=(0, 10))
+        Boton(pie, "ENTER - Aceptar", aceptar, "guardar", "exito", width=240, height=44).pack(
             side="left"
         )
-        Boton(pie, "ESC - Cancelar", v.destroy, "cancelar", width=200, height=46).pack(side="right")
+        Boton(pie, "ESC - Cancelar", v.destroy, "cancelar", width=200, height=44).pack(side="right")
 
         def al_escribir(event):
             if event.keysym not in ("Up", "Down", "Return", "KP_Enter", "Escape"):
@@ -173,6 +187,28 @@ class BusquedaMixin:
         tb.bind("<Double-1>", lambda e: aceptar() if tb.identify_row(e.y) else None)
         v.bind("<Return>", aceptar)
         v.bind("<Escape>", lambda e: v.destroy())
+
         cargar()
-        # CustomTkinter tarda un poco en mostrar la ventana; se enfoca después.
-        v.after(150, ent.focus_set)
+        v.update_idletasks()
+
+        escala = ctk.ScalingTracker.get_window_scaling(v)
+        ancho_logico, alto_logico = 820, 590
+
+        max_ancho_px = max(720, self.winfo_width() - 40)
+        max_alto_px = max(440, self.winfo_height() - 40)
+        ancho_px = min(round(ancho_logico * escala), max_ancho_px)
+        alto_px = min(round(alto_logico * escala), max_alto_px)
+
+        x = self.winfo_rootx() + max(0, (self.winfo_width() - ancho_px) // 2)
+        y = self.winfo_rooty() + max(8, (self.winfo_height() - alto_px) // 2 - round(28 * escala))
+
+        v.geometry(f"{round(ancho_px / escala)}x{round(alto_px / escala)}+{x}+{y}")
+        v.deiconify()
+
+        def enfocar():
+            if v.winfo_exists():
+                v.lift()
+                v.grab_set()
+                ent.focus_force()
+
+        v.after(100, enfocar)
