@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 .ruff_cache/
+.venv-importador/
+.venv/
 
 # Temporales y respaldos
 *.tmp
