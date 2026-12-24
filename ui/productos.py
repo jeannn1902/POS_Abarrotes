@@ -458,7 +458,6 @@ class ProductosMixin:
     def editar_producto(self, codigo):
         """Abre F2 con el producto indicado listo para modificar."""
         self.mostrar_modulo("productos")
-        self.recargar_departamentos_ui()
         self.ent_buscar_inv.delete(0, "end")
         self.cargar_tabla_inventario()
         if self.tabla_inv.exists(codigo):
