@@ -60,13 +60,14 @@ class BusquedaMixin:
         v.grid_rowconfigure(3, weight=1)
 
         # Esta banda es exclusiva de la búsqueda: compacta, azul y estable.
-        banda, _ = crear_banda(
+        banda, lbl_banda = crear_banda(
             v,
             "BÚSQUEDA",
             alto=38,
             color=COLOR_AZUL,
             tamano_fuente=17,
         )
+        lbl_banda.pack_configure(side="left", padx=16, pady=0, expand=True, anchor="w")
         banda.grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 2))
         ctk.CTkLabel(
             v,
@@ -245,20 +246,22 @@ class BusquedaMixin:
             # la ventana después de eliminar un artículo.
             refrescar(recentrar=False)
 
-        editar = ctk.CTkFrame(v, fg_color="transparent")
-        editar.grid(row=4, column=0, pady=6)
-        Boton(editar, "Modificar Producto", modificar, "editar", width=190).pack(
-            side="left", padx=6
-        )
-        Boton(editar, "Eliminar Producto", eliminar, "eliminar", width=190).pack(
-            side="left", padx=6
-        )
         pie = ctk.CTkFrame(v, fg_color="transparent")
-        pie.grid(row=5, column=0, sticky="ew", padx=12, pady=(0, 10))
-        Boton(pie, "ENTER - Aceptar", aceptar, "guardar", "exito", width=240, height=44).pack(
+        pie.grid(row=4, column=0, sticky="ew", padx=12, pady=(8, 12))
+
+        Boton(pie, "Modificar", modificar, "editar", width=135, height=42).pack(
+            side="left", padx=(0, 8)
+        )
+        Boton(pie, "Eliminar", eliminar, "eliminar", width=130, height=42).pack(
             side="left"
         )
-        Boton(pie, "ESC - Cancelar", cerrar, "cancelar", width=200, height=44).pack(side="right")
+
+        Boton(pie, "ENTER - Aceptar", aceptar, "guardar", "exito", width=195, height=42).pack(
+            side="right", padx=(8, 0)
+        )
+        Boton(pie, "ESC - Cancelar", cerrar, "cancelar", width=165, height=42).pack(
+            side="right"
+        )
 
         def al_escribir(event):
             if event.keysym not in ("Up", "Down", "Return", "KP_Enter", "Escape"):
