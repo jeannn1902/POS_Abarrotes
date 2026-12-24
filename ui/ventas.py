@@ -202,15 +202,15 @@ class VentasMixin:
         self.tabla_centro.heading("precio", text="PRECIO VENTA", anchor="w")
         self.tabla_centro.heading("cantidad", text="CANTIDAD", anchor="w")
         self.tabla_centro.column("descripcion", width=280, minwidth=190, anchor="w", stretch=True)
-        self.tabla_centro.column("precio", width=125, minwidth=95, anchor="w", stretch=False)
-        self.tabla_centro.column("cantidad", width=100, minwidth=80, anchor="w", stretch=False)
+        self.tabla_centro.column("precio", width=170, minwidth=140, anchor="w", stretch=False)
+        self.tabla_centro.column("cantidad", width=140, minwidth=115, anchor="w", stretch=False)
 
         self.tabla_importe.heading("importe", text="IMPORTE", anchor="w")
-        self.tabla_importe.column("importe", width=120, minwidth=95, anchor="w", stretch=False)
+        self.tabla_importe.column("importe", width=150, minwidth=125, anchor="w", stretch=False)
 
         self.tabla_existencia.heading("existencia", text="EXISTENCIA", anchor="w")
         self.tabla_existencia.column(
-            "existencia", width=110, minwidth=85, anchor="w", stretch=False
+            "existencia", width=130, minwidth=105, anchor="w", stretch=False
         )
 
         scroll = ttk.Scrollbar(
