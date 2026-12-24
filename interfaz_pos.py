@@ -5,8 +5,6 @@
 # ARCHIVO: interfaz_pos.py
 # ======================================================================
 
-from tkinter import ttk
-
 import customtkinter as ctk
 
 from core.db import inicializar_bd
@@ -14,25 +12,18 @@ from core.respaldos import crear_respaldo
 from ui.botones import Boton
 from ui.busqueda import BusquedaMixin
 from ui.caja import CajaMixin
+from ui.estilos_tabla import configurar_estilos_tabla
 from ui.inventario import InventarioMixin
 from ui.productos import ProductosMixin
 from ui.tema import (
     COLOR_AZUL,
+    COLOR_BLANCO,
     COLOR_BORDE,
     COLOR_BORDE_SUAVE,
     COLOR_FONDO,
     COLOR_PANEL,
-    COLOR_PANEL_SECUNDARIO,
     COLOR_TEXTO,
-    COLOR_TEXTO_SECUNDARIO,
-    COLOR_TICKET_FILA_AZUL_PAR,
-    COLOR_TICKET_FILA_VERDE_PAR,
     COLOR_TICKET_HEADER_AZUL,
-    COLOR_TICKET_HEADER_AZUL_HOVER,
-    COLOR_TICKET_HEADER_BG,
-    COLOR_TICKET_HEADER_VERDE,
-    COLOR_TICKET_HEADER_VERDE_HOVER,
-    COLOR_TICKET_SELECCION,
     COLOR_VERDE,
     aplicar_tema,
 )
@@ -54,173 +45,13 @@ class VentanaPOS(BusquedaMixin, CajaMixin, InventarioMixin, ProductosMixin, Vent
         self.modulo_actual = "ventas"
         self._sync_seleccion_ticket = False
 
-        self.configurar_estilos_tabla()
+        configurar_estilos_tabla(self)
         self.configurar_distribucion()
         self.crear_area_principal()
         self.crear_modulos()
         self.mostrar_modulo("ventas")
         self.configurar_atajos()
         self.protocol("WM_DELETE_WINDOW", self._cerrar_aplicacion)
-
-    def configurar_estilos_tabla(self):
-        estilo = ttk.Style(self)
-        estilo.theme_use("default")
-        estilo.configure(
-            "Treeview",
-            background=COLOR_PANEL,
-            foreground=COLOR_TEXTO,
-            fieldbackground=COLOR_PANEL,
-            borderwidth=0,
-            rowheight=38,
-            font=("Segoe UI", 15),
-        )
-        estilo.configure(
-            "Treeview.Heading",
-            background="#E1EAF4",
-            foreground=COLOR_TEXTO,
-            borderwidth=0,
-            relief="flat",
-            padding=(10, 10),
-            font=("Segoe UI", 13, "bold"),
-        )
-        estilo.map(
-            "Treeview",
-            background=[("selected", "#2F6DB6")],
-            foreground=[("selected", "#FFFFFF")],
-        )
-        estilo.map("Treeview.Heading", background=[("active", "#D4E1EF")])
-        estilo.configure(
-            "Vertical.TScrollbar",
-            background=COLOR_PANEL_SECUNDARIO,
-            troughcolor=COLOR_PANEL,
-            bordercolor=COLOR_PANEL,
-            arrowcolor=COLOR_TEXTO_SECUNDARIO,
-            relief="flat",
-            borderwidth=0,
-        )
-        estilo.map("Vertical.TScrollbar", background=[("active", COLOR_BORDE)])
-
-        estilo.configure(
-            "Ticket.Treeview",
-            background=COLOR_PANEL,
-            foreground=COLOR_TEXTO,
-            fieldbackground=COLOR_PANEL,
-            borderwidth=0,
-            relief="flat",
-            rowheight=38,
-            font=("Segoe UI", 15),
-            indent=0,
-        )
-        estilo.map(
-            "Ticket.Treeview",
-            background=[("selected", COLOR_TICKET_SELECCION)],
-            foreground=[("selected", "#FFFFFF")],
-        )
-        estilo.configure(
-            "Ticket.Treeview.Heading",
-            background=COLOR_TICKET_HEADER_BG,
-            foreground=COLOR_TEXTO,
-            borderwidth=0,
-            relief="flat",
-            padding=(14, 13),
-            font=("Segoe UI", 13, "bold"),
-        )
-        estilo.map("Ticket.Treeview.Heading", background=[("active", "#CBDCF0")])
-
-        for nombre_estilo in (
-            "Ticket.Treeview",
-            "TicketAzul.Treeview",
-            "TicketVerde.Treeview",
-            "Buscar.Treeview",
-        ):
-            estilo.layout(nombre_estilo, [("Treeview.treearea", {"sticky": "nswe"})])
-
-        estilo.configure(
-            "TicketAzul.Treeview",
-            background=COLOR_TICKET_FILA_AZUL_PAR,
-            foreground=COLOR_TEXTO,
-            fieldbackground=COLOR_TICKET_FILA_AZUL_PAR,
-            borderwidth=0,
-            relief="flat",
-            rowheight=38,
-            font=("Segoe UI", 15),
-            indent=0,
-        )
-        estilo.map(
-            "TicketAzul.Treeview",
-            background=[("selected", COLOR_TICKET_SELECCION)],
-            foreground=[("selected", "#FFFFFF")],
-        )
-        estilo.configure(
-            "TicketAzul.Treeview.Heading",
-            background=COLOR_TICKET_HEADER_AZUL,
-            foreground=COLOR_TEXTO,
-            borderwidth=0,
-            relief="flat",
-            padding=(14, 13),
-            font=("Segoe UI", 13, "bold"),
-        )
-        estilo.map(
-            "TicketAzul.Treeview.Heading",
-            background=[("active", COLOR_TICKET_HEADER_AZUL_HOVER)],
-        )
-
-        estilo.configure(
-            "TicketVerde.Treeview",
-            background=COLOR_TICKET_FILA_VERDE_PAR,
-            foreground=COLOR_TEXTO,
-            fieldbackground=COLOR_TICKET_FILA_VERDE_PAR,
-            borderwidth=0,
-            relief="flat",
-            rowheight=38,
-            font=("Segoe UI", 15),
-            indent=0,
-        )
-        estilo.map(
-            "TicketVerde.Treeview",
-            background=[("selected", COLOR_TICKET_SELECCION)],
-            foreground=[("selected", "#FFFFFF")],
-        )
-        estilo.configure(
-            "TicketVerde.Treeview.Heading",
-            background=COLOR_TICKET_HEADER_VERDE,
-            foreground=COLOR_TEXTO,
-            borderwidth=0,
-            relief="flat",
-            padding=(14, 13),
-            font=("Segoe UI", 13, "bold"),
-        )
-        estilo.map(
-            "TicketVerde.Treeview.Heading",
-            background=[("active", COLOR_TICKET_HEADER_VERDE_HOVER)],
-        )
-
-        estilo.configure(
-            "Buscar.Treeview",
-            background=COLOR_PANEL,
-            foreground=COLOR_TEXTO,
-            fieldbackground=COLOR_PANEL,
-            borderwidth=0,
-            relief="flat",
-            rowheight=38,
-            font=("Segoe UI", 15),
-            indent=0,
-        )
-        estilo.map(
-            "Buscar.Treeview",
-            background=[("selected", COLOR_TICKET_SELECCION)],
-            foreground=[("selected", "#FFFFFF")],
-        )
-        estilo.configure(
-            "Buscar.Treeview.Heading",
-            background=COLOR_TICKET_HEADER_BG,
-            foreground=COLOR_TEXTO,
-            borderwidth=0,
-            relief="flat",
-            padding=(10, 10),
-            font=("Segoe UI", 13, "bold"),
-        )
-        estilo.map("Buscar.Treeview.Heading", background=[("active", "#CBDCF0")])
 
     def configurar_distribucion(self):
         self.grid_columnconfigure(0, weight=1)
@@ -318,8 +149,8 @@ class VentanaPOS(BusquedaMixin, CajaMixin, InventarioMixin, ProductosMixin, Vent
         for modulo, boton in self.botones_nav.items():
             activo = modulo == nombre_modulo
             boton.configure(
-                fg_color="#CFE0F7" if activo else "#FFFFFF",
-                border_color=COLOR_AZUL if activo else "#4A6285",
+                fg_color=COLOR_TICKET_HEADER_AZUL if activo else COLOR_BLANCO,
+                border_color=COLOR_AZUL if activo else COLOR_BORDE,
                 text_color=COLOR_AZUL if activo else COLOR_TEXTO,
             )
         modulos[nombre_modulo].grid(row=0, column=0, sticky="nsew")
