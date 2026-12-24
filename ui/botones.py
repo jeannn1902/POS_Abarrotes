@@ -8,20 +8,30 @@ from functools import lru_cache
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
-from ui.tema import COLOR_AZUL, COLOR_AZUL_HOVER, COLOR_TEXTO, COLOR_VERDE, COLOR_VERDE_HOVER
-
-_AZUL = "#2563C9"
-_VERDE = "#23855D"
-_ROJO = "#C94A4A"
-_NARANJA = "#D97706"
-_GRIS = "#475569"
-_BLANCO = "#FFFFFF"
+from ui.tema import (
+    COLOR_ACCION_HOVER,
+    COLOR_AZUL,
+    COLOR_AZUL_BORDE,
+    COLOR_AZUL_HOVER,
+    COLOR_BLANCO,
+    COLOR_BORDE,
+    COLOR_GRIS,
+    COLOR_NARANJA,
+    COLOR_ROJO,
+    COLOR_ROJO_BORDE,
+    COLOR_ROJO_HOVER,
+    COLOR_TEXTO,
+    COLOR_VERDE,
+    COLOR_VERDE_BORDE,
+    COLOR_VERDE_HOVER,
+    FUENTE_BOTON,
+)
 
 # Figuras sobre una cuadrícula de 24 x 24.
 # ("L", puntos) línea, ("R", caja) rectángulo, ("E", caja) círculo, ("P", puntos) relleno.
 _ICONOS = {
     "ventas": (
-        _AZUL,
+        COLOR_AZUL,
         [
             ("L", [2, 4, 5, 4, 8, 16, 19, 16, 22, 7, 6, 7]),
             ("E", [8, 18, 11, 21]),
@@ -29,11 +39,11 @@ _ICONOS = {
         ],
     ),
     "productos": (
-        _NARANJA,
+        COLOR_NARANJA,
         [("R", [3, 8, 21, 21]), ("L", [3, 8, 6, 3, 18, 3, 21, 8]), ("L", [12, 3, 12, 12])],
     ),
     "inventario": (
-        _VERDE,
+        COLOR_VERDE,
         [
             ("R", [4, 4, 20, 22]),
             ("R", [9, 2, 15, 6]),
@@ -41,11 +51,11 @@ _ICONOS = {
             ("L", [8, 16, 16, 16]),
         ],
     ),
-    "corte": (_VERDE, [("R", [2, 6, 22, 18]), ("E", [9, 9, 15, 15])]),
-    "nuevo": (_AZUL, [("L", [12, 3, 12, 21]), ("L", [3, 12, 21, 12])]),
-    "editar": (_AZUL, [("L", [4, 20, 5, 15, 16, 4, 20, 8, 9, 19, 4, 20])]),
+    "corte": (COLOR_VERDE, [("R", [2, 6, 22, 18]), ("E", [9, 9, 15, 15])]),
+    "nuevo": (COLOR_AZUL, [("L", [12, 3, 12, 21]), ("L", [3, 12, 21, 12])]),
+    "editar": (COLOR_AZUL, [("L", [4, 20, 5, 15, 16, 4, 20, 8, 9, 19, 4, 20])]),
     "eliminar": (
-        _ROJO,
+        COLOR_ROJO,
         [
             ("L", [4, 6, 20, 6]),
             ("L", [9, 6, 9, 3, 15, 3, 15, 6]),
@@ -53,10 +63,10 @@ _ICONOS = {
             ("L", [12, 10, 12, 17]),
         ],
     ),
-    "guardar": (_VERDE, [("L", [3, 13, 9, 19, 21, 5])]),
-    "buscar": (_AZUL, [("E", [3, 3, 16, 16]), ("L", [15, 15, 21, 21])]),
+    "guardar": (COLOR_VERDE, [("L", [3, 13, 9, 19, 21, 5])]),
+    "buscar": (COLOR_AZUL, [("E", [3, 3, 16, 16]), ("L", [15, 15, 21, 21])]),
     "cantidad": (
-        _AZUL,
+        COLOR_AZUL,
         [
             ("L", [8, 3, 6, 21]),
             ("L", [17, 3, 15, 21]),
@@ -65,16 +75,16 @@ _ICONOS = {
         ],
     ),
     "entrada": (
-        _VERDE,
+        COLOR_VERDE,
         [("L", [12, 3, 12, 15]), ("L", [7, 10, 12, 15, 17, 10]), ("L", [4, 20, 20, 20])],
     ),
     "salida": (
-        _NARANJA,
+        COLOR_NARANJA,
         [("L", [12, 15, 12, 3]), ("L", [7, 8, 12, 3, 17, 8]), ("L", [4, 20, 20, 20])],
     ),
-    "imprimir": (_GRIS, [("R", [3, 9, 21, 17]), ("R", [7, 3, 17, 9]), ("R", [7, 14, 17, 21])]),
+    "imprimir": (COLOR_GRIS, [("R", [3, 9, 21, 17]), ("R", [7, 3, 17, 9]), ("R", [7, 14, 17, 21])]),
     "ticket": (
-        _AZUL,
+        COLOR_AZUL,
         [
             ("L", [5, 2, 19, 2, 19, 22, 16, 20, 12, 22, 8, 20, 5, 22, 5, 2]),
             ("L", [9, 8, 15, 8]),
@@ -82,7 +92,7 @@ _ICONOS = {
         ],
     ),
     "reporte": (
-        _NARANJA,
+        COLOR_NARANJA,
         [
             ("L", [3, 3, 3, 21, 21, 21]),
             ("P", [6, 13, 9, 13, 9, 19, 6, 19]),
@@ -90,16 +100,16 @@ _ICONOS = {
             ("P", [16, 4, 19, 4, 19, 19, 16, 19]),
         ],
     ),
-    "historial": (_GRIS, [("E", [3, 3, 21, 21]), ("L", [12, 7, 12, 12, 16, 14])]),
-    "cancelar": (_ROJO, [("L", [5, 5, 19, 19]), ("L", [19, 5, 5, 19])]),
+    "historial": (COLOR_GRIS, [("E", [3, 3, 21, 21]), ("L", [12, 7, 12, 12, 16, 14])]),
+    "cancelar": (COLOR_ROJO, [("L", [5, 5, 19, 19]), ("L", [19, 5, 5, 19])]),
 }
 
 # tipo: (fondo, hover, borde, texto)
 _TIPOS = {
-    "normal": ("#FFFFFF", "#E3EDFB", "#4A6285", COLOR_TEXTO),
-    "primario": (COLOR_AZUL, COLOR_AZUL_HOVER, "#183F80", _BLANCO),
-    "exito": (COLOR_VERDE, COLOR_VERDE_HOVER, "#14513A", _BLANCO),
-    "peligro": ("#C2414D", "#A5313C", "#7F242D", _BLANCO),
+    "normal": (COLOR_BLANCO, COLOR_ACCION_HOVER, COLOR_BORDE, COLOR_TEXTO),
+    "primario": (COLOR_AZUL, COLOR_AZUL_HOVER, COLOR_AZUL_BORDE, COLOR_BLANCO),
+    "exito": (COLOR_VERDE, COLOR_VERDE_HOVER, COLOR_VERDE_BORDE, COLOR_BLANCO),
+    "peligro": (COLOR_ROJO, COLOR_ROJO_HOVER, COLOR_ROJO_BORDE, COLOR_BLANCO),
 }
 
 
@@ -122,15 +132,15 @@ def _icono(nombre: str, color: str) -> ctk.CTkImage:
 
 
 class Boton(ctk.CTkButton):
-    """Botón estándar del punto de venta: borde marcado, icono a la izquierda y texto."""
+    """Botón estándar del punto de venta: borde limpio de 1 px e icono a la izquierda."""
 
     def __init__(self, master, text, command, icono=None, tipo="normal", **opciones):
         fondo, hover, borde, texto = _TIPOS[tipo]
         ajustes = {
             "height": 38,
             "corner_radius": 6,
-            "border_width": 2,
-            "font": ("Segoe UI", 12, "bold"),
+            "border_width": 1,
+            "font": FUENTE_BOTON,
             "fg_color": fondo,
             "hover_color": hover,
             "border_color": borde,
@@ -138,7 +148,7 @@ class Boton(ctk.CTkButton):
         }
         ajustes.update(opciones)
         if icono:
-            color = _ICONOS[icono][0] if tipo == "normal" else _BLANCO
+            color = _ICONOS[icono][0] if tipo == "normal" else COLOR_BLANCO
             ajustes["image"] = _icono(icono, color)
             ajustes["compound"] = "left"
         super().__init__(master, text=text, command=command, **ajustes)
