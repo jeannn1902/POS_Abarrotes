@@ -97,6 +97,7 @@ class VentasMixin:
             ("[INS] Varios", self.modal_articulo_varios, "nuevo"),
             ("[F10] Buscar", self.buscar_articulo_modal, "buscar"),
             ("[F5] Cambiar cantidad", self.cambiar_cantidad_seleccionada, "cantidad"),
+            ("Mayoreo", self.alternar_mayoreo_seleccionado, "editar"),
             ("[F7] Entradas", lambda: self.modal_movimiento_stock("entrada"), "entrada"),
             ("[F8] Salidas", lambda: self.modal_movimiento_stock("salida"), "salida"),
             ("[DEL] Borrar Art.", self.borrar_articulo_seleccionado, "eliminar"),
@@ -440,6 +441,9 @@ class VentasMixin:
                 "codigo": prod["codigo"],
                 "nombre": prod["nombre"],
                 "precio": precio_decimal,
+                "precio_venta": precio_decimal,
+                "precio_mayoreo": parse_pesos(prod.get("precio_mayoreo", 0)),
+                "mayoreo": False,
                 "cantidad": uno,
                 "importe": precio_decimal,
                 "stock": prod["stock"],
@@ -487,13 +491,14 @@ class VentasMixin:
             cant_decimal = parse_cantidad(item["cantidad"])
 
             self.tabla_codigo.insert("", "end", iid=iid, tags=(etiqueta,), values=(item["codigo"],))
+            nombre_mostrar = f"{item['nombre']} (M)" if item.get("mayoreo") else item["nombre"]
             self.tabla_centro.insert(
                 "",
                 "end",
                 iid=iid,
                 tags=(etiqueta,),
                 values=(
-                    item["nombre"],
+                    nombre_mostrar,
                     f"${item['precio']:.2f}",
                     formatear_cantidad(cant_decimal),
                 ),
@@ -818,3 +823,26 @@ class VentasMixin:
             self.actualizar_tabla_y_totales()
         except ValueError:
             messagebox.showerror("Error", "Número inválido.")
+
+    def alternar_mayoreo_seleccionado(self, event=None):
+        sel = self.tabla_codigo.selection()
+        if not sel:
+            return messagebox.showinfo("Selección", "Selecciona un producto del ticket.")
+
+        indice = self.tabla_codigo.index(sel[0])
+        item = self.lineas_ticket[indice]
+        if str(item["codigo"]) == "VARIOS":
+            return messagebox.showinfo("No aplica", "Artículo Varios no tiene precio de mayoreo.")
+
+        precio_mayoreo = parse_pesos(item.get("precio_mayoreo", 0))
+        if precio_mayoreo <= Decimal("0.00"):
+            return messagebox.showinfo(
+                "Sin mayoreo",
+                f"'{item['nombre']}' no tiene un precio de mayoreo configurado.",
+            )
+
+        activar = not bool(item.get("mayoreo", False))
+        item["mayoreo"] = activar
+        item["precio"] = precio_mayoreo if activar else parse_pesos(item["precio_venta"])
+        item["importe"] = self._calcular_importe(item["precio"], parse_cantidad(item["cantidad"]))
+        self.actualizar_tabla_y_totales()

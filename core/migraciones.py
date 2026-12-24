@@ -2,7 +2,7 @@
 
 import sqlite3
 
-VERSION_ACTUAL = 7
+VERSION_ACTUAL = 8
 
 
 def obtener_version(conexion: sqlite3.Connection) -> int:
@@ -178,6 +178,38 @@ def _migracion_v7(conexion: sqlite3.Connection) -> None:
     )
 
 
+def _migracion_v8(conexion: sqlite3.Connection) -> None:
+    conexion.execute("""
+        CREATE TABLE IF NOT EXISTS departamentos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1))
+        )
+    """)
+
+    columnas = _columnas_tabla(conexion, "productos")
+    if "departamento_id" not in columnas:
+        conexion.execute(
+            "ALTER TABLE productos ADD COLUMN departamento_id INTEGER "
+            "REFERENCES departamentos(id) ON DELETE SET NULL"
+        )
+    if "precio_mayoreo" not in columnas:
+        conexion.execute(
+            "ALTER TABLE productos ADD COLUMN precio_mayoreo INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (precio_mayoreo >= 0)"
+        )
+    if "stock_minimo" not in columnas:
+        conexion.execute(
+            "ALTER TABLE productos ADD COLUMN stock_minimo INTEGER NOT NULL DEFAULT 5000 "
+            "CHECK (stock_minimo >= 0)"
+        )
+
+    conexion.execute("""
+        CREATE INDEX IF NOT EXISTS idx_productos_departamento_id
+        ON productos(departamento_id)
+    """)
+
+
 MIGRACIONES = [
     (1, _migracion_v1),
     (2, _migracion_v2),
@@ -186,6 +218,7 @@ MIGRACIONES = [
     (5, _migracion_v5),
     (6, _migracion_v6),
     (7, _migracion_v7),
+    (8, _migracion_v8),
 ]
 
 

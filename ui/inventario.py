@@ -8,6 +8,7 @@ import customtkinter as ctk
 
 from core.cantidades import formatear_cantidad, parse_cantidad
 from core.config import UMBRAL_STOCK_BAJO
+from core.departamentos import obtener_departamentos
 from core.exportar import exportar_inventario_csv, formatear_inventario, guardar_reporte
 from core.inventario import actualizar_stock, listar_movimientos
 from core.productos import buscar_por_codigo, obtener_todos_los_productos
@@ -26,6 +27,7 @@ from ui.tema import (
     COLOR_VERDE,
 )
 
+_TODOS_DEPARTAMENTOS = "Todos los departamentos"
 _TITULOS = {
     "reporte": "REPORTE DE INVENTARIO",
     "bajos": "PRODUCTOS BAJOS EN INVENTARIO",
@@ -53,6 +55,8 @@ class InventarioMixin:
     """Agrupa la vista de inventario, sus reportes y el ajuste manual de stock."""
 
     def crear_modulo_inventario(self):
+        self._mapa_filtro_dep_inv: dict[str, int | None] = {_TODOS_DEPARTAMENTOS: None}
+
         self.frame_inventario_modulo = ctk.CTkFrame(self.contenedor_modulos, fg_color="transparent")
         modulo = self.frame_inventario_modulo
         modulo.grid_columnconfigure(0, weight=1)
@@ -112,7 +116,7 @@ class InventarioMixin:
 
         self.lbl_costo_inventario = total(0, "Costo del inventario", COLOR_VERDE)
         self.lbl_piezas_inventario = total(1, "Piezas en inventario", COLOR_TEXTO)
-        self.lbl_bajos_inventario = total(2, f"Productos bajos (≤ {UMBRAL_STOCK_BAJO})", COLOR_ROJO)
+        self.lbl_bajos_inventario = total(2, "Productos bajos", COLOR_ROJO)
 
         acciones = ctk.CTkFrame(panel, fg_color="transparent")
         acciones.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 8))
@@ -131,6 +135,19 @@ class InventarioMixin:
             "<KeyRelease>",
             lambda e: self.cargar_pantalla_inventario(self.ent_buscar_ctrl_inv.get().strip()),
         )
+
+        self.var_filtro_dep_inv = ctk.StringVar(value=_TODOS_DEPARTAMENTOS)
+        self.opt_filtro_dep_inv = ctk.CTkOptionMenu(
+            acciones,
+            variable=self.var_filtro_dep_inv,
+            values=[_TODOS_DEPARTAMENTOS],
+            height=40,
+            width=190,
+            font=("Segoe UI", 13),
+            command=lambda _v: self.cargar_pantalla_inventario(),
+        )
+        self.opt_filtro_dep_inv.pack(side="left", padx=(0, 8))
+
         for texto, comando, icono in (
             ("Modificar Producto", self.modificar_producto_inventario, "editar"),
             ("Exportar", self.exportar_inventario, "guardar"),
@@ -150,7 +167,17 @@ class InventarioMixin:
         self.tabla_ctrl_inv.configure(yscrollcommand=scroll.set)
         self.tabla_ctrl_inv.grid(row=0, column=0, sticky="nsew")
         scroll.grid(row=0, column=1, sticky="ns")
+        self.recargar_filtro_departamentos_inv()
         self._configurar_columnas_inventario()
+
+    def recargar_filtro_departamentos_inv(self):
+        self._mapa_filtro_dep_inv = {_TODOS_DEPARTAMENTOS: None}
+        for d in obtener_departamentos():
+            self._mapa_filtro_dep_inv[d["nombre"]] = d["id"]
+        actual = self.var_filtro_dep_inv.get()
+        self.opt_filtro_dep_inv.configure(values=list(self._mapa_filtro_dep_inv.keys()))
+        if actual not in self._mapa_filtro_dep_inv:
+            self.var_filtro_dep_inv.set(_TODOS_DEPARTAMENTOS)
 
     def _configurar_columnas_inventario(self):
         movimientos = self.vista_inventario == "movimientos"
@@ -170,11 +197,13 @@ class InventarioMixin:
     def _productos_visibles(self, productos=None):
         productos = productos if productos is not None else obtener_todos_los_productos()
         filtro = self.ent_buscar_ctrl_inv.get().strip().casefold()
+        dep_id = self._mapa_filtro_dep_inv.get(self.var_filtro_dep_inv.get())
         return [
             p
             for p in productos
             if (filtro in p["nombre"].casefold() or filtro in p["codigo"].casefold())
-            and (self.vista_inventario != "bajos" or p["stock"] <= UMBRAL_STOCK_BAJO)
+            and (dep_id is None or p.get("departamento_id") == dep_id)
+            and (self.vista_inventario != "bajos" or p["stock"] <= p["stock_minimo"])
         ]
 
     def cargar_pantalla_inventario(self, filtro=""):
@@ -186,7 +215,7 @@ class InventarioMixin:
         self.lbl_costo_inventario.configure(text=f"${costo:,.2f}")
         total_unidades = sum((p["stock"] for p in productos), Decimal("0.000"))
         self.lbl_piezas_inventario.configure(text=formatear_cantidad(total_unidades))
-        bajos = sum(1 for p in productos if p["stock"] <= UMBRAL_STOCK_BAJO)
+        bajos = sum(1 for p in productos if p["stock"] <= p["stock_minimo"])
         self.lbl_bajos_inventario.configure(text=str(bajos))
 
         if self.vista_inventario == "movimientos":
@@ -204,9 +233,9 @@ class InventarioMixin:
                     f"${p['precio_compra']:,.2f}",
                     f"${p['precio_venta']:,.2f}",
                     formatear_cantidad(p["stock"]),
-                    UMBRAL_STOCK_BAJO,
+                    formatear_cantidad(p["stock_minimo"]),
                 ),
-                tags=("bajo",) if p["stock"] <= UMBRAL_STOCK_BAJO else (),
+                tags=("bajo",) if p["stock"] <= p["stock_minimo"] else (),
             )
 
     def _cargar_movimientos(self):

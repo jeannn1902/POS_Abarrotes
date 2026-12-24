@@ -5,7 +5,7 @@ from pathlib import Path
 
 NOMBRE_APP = "POS_Abarrotes"
 NOMBRE_TIENDA = "POS Abarrotes"
-UMBRAL_STOCK_BAJO = 5
+UMBRAL_STOCK_BAJO = 5  # Valor inicial por defecto para stock_minimo de productos nuevos
 MAX_RESPALDOS = 10
 
 

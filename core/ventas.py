@@ -123,6 +123,7 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
         for item in items_venta:
             codigo = str(item.get("codigo", "")).strip()
             cantidad_milesimas = a_milesimas(item.get("cantidad", 0))
+            usar_mayoreo = bool(item.get("mayoreo", item.get("usar_mayoreo", False)))
 
             if cantidad_milesimas <= 0:
                 raise ValueError("La cantidad debe ser mayor a 0.")
@@ -136,7 +137,8 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
             else:
                 producto = conexion.execute(
                     """
-                    SELECT codigo, nombre, precio_compra, precio_venta, stock, a_granel
+                    SELECT codigo, nombre, precio_compra, precio_venta, precio_mayoreo,
+                           stock, a_granel
                     FROM productos
                     WHERE codigo = ? AND activo = 1
                     """,
@@ -151,7 +153,12 @@ def procesar_venta(items_venta: list[dict], efectivo=0) -> dict:
                         "la cantidad debe ser entera."
                     )
 
-                precio_centavos = int(producto["precio_venta"])
+                mayoreo_centavos = int(producto["precio_mayoreo"])
+                if usar_mayoreo and mayoreo_centavos > 0:
+                    precio_centavos = mayoreo_centavos
+                else:
+                    precio_centavos = int(producto["precio_venta"])
+
                 costo_centavos = int(producto["precio_compra"])
                 nombre = producto["nombre"]
                 cantidades[codigo] = cantidades.get(codigo, 0) + cantidad_milesimas
